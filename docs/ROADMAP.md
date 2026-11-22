@@ -171,9 +171,12 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 ### M4 – Pünktlichkeit und Kosten
 
 - [ ] **Agent:** TTS-Kapitel parallel synthetisieren (Ziel < 10 min statt 28 min, innerhalb der ElevenLabs-Gleichzeitigkeitsgrenze)
-- [ ] **Agent:** Avatar-Erzeugung parallel zur übrigen Renderer-Vorbereitung
+  - [x] Parallelisierung umgesetzt (`1150e69`, Hochrechnung 26 → ≈ 16–17 min) – Ziel noch nicht erreicht, Engpass ist die Stotterprüfung
+  - [ ] **Agent:** ersten Produktionslauf messen (Log „TTS timing for …", Spitzenspeicher)
+  - [ ] **Du:** entscheiden, ob die Stotterprüfung billiger werden darf (z. B. Modell `base` oder nur Satzanfang) – nötig für < 10 min
+- [ ] **Agent:** Avatar-Erzeugung parallel zur übrigen Renderer-Vorbereitung (wartet auf E2, Avatar ist aus)
 - [ ] **Agent:** Textmodelle des Produktionspfads auf direkte API mit Kostenerfassung (E3)
-- [ ] **Agent:** Hörprobe ElevenLabs-Modelle; Transkriptionsvergleich per `regression-run`
+- [ ] **Agent:** Hörprobe ElevenLabs-Modelle; Transkriptionsvergleich per `regression-run` (braucht Budget)
 - [ ] Ziel erreicht: 7 Tage in Folge vor 21:30 Uhr online
 
 ### M5 – Wachstum
@@ -273,8 +276,12 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    `git push`, `./run.sh` im Produktions-Checkout. Erst danach starten neue
    Koordinator-Läufe mit den freigegebenen Rechten; die laufende Sitzung hat sie
    noch nicht. Beim nächsten Remote-Render prüfen, ob der Lauf gefunden wird.
-5. **Agent:** KI-Kennzeichnung beim Upload umsetzen (M1), danach TTS parallelisieren (M4).
-6. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
+5. **Agent:** KI-Kennzeichnung beim Upload umsetzen (M1).
+6. **Agent:** TTS-Parallelisierung (`1150e69`) nach 23:30 ausrollen und den
+   ersten Lauf messen (Laufzeit, Spitzenspeicher). Notschalter bei Problemen:
+   `TTS_PARALLEL_TAKES=1` in `.env`.
+7. **Du:** Stotterprüfung billiger machen ja/nein (nötig für TTS < 10 min).
+8. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
    (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook im
    Produktions-Checkout einrichten, der nur Commits mit maschinenlesbarer
    QA-Freigabe durchlässt. Beides vor dem ersten regelmäßigen Autopilot-Rollout.
@@ -292,6 +299,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-11-22 | M4 TTS parallelisiert (`1150e69`): Messung der letzten 10 Folgen Median ≈ 26 min (3–42 min), davon ≈ 86 % Stotterprüfung (faster-whisper `small`, CPU), ≈ 8 % ffmpeg, nur ≈ 4 % ElevenLabs-Wartezeit. Jetzt 4 Teile parallel inkl. aller Prüfungen, max. 2 ElevenLabs-Anfragen, Ausgabe byte-identisch, Budget threadsicher, Notschalter `TTS_PARALLEL_TAKES=1`. Hochrechnung ≈ 16–17 min, Ziel < 10 min nicht erreicht (Haken bleibt offen). 177 Tests grün, `ruff` sauber, QA freigegeben mit Auflage: nicht im Sendefenster ausrollen, ersten Lauf überwachen. Übrige M4-Punkte blockiert: Avatar (E2), Textmodelle (E3), Hörprobe (kein Budget). |
 | 2026-11-13 | Google Cloud „ana-haber“ geprüft: YouTube Data API v3 aktiv, OAuth-App „In Produktion“/extern, Desktop-Client vorhanden, Token auf dem Pi erneuerbar. **Blocker:** Kontingent „Queries per day“ = 0 → jeder API-Aufruf scheitert mit `quotaExceeded`; erhöhbar nur über das YouTube-API-Prüfformular (Betreiber). |
 | 2026-11-12 | Ursache behoben, warum ein abgehakter Punkt im Dashboard offen aussah: Der Koordinator committet in den Worktree auf Zweig `roadmap`, das Dashboard las `docs/ROADMAP.md` aus dem Produktions-Checkout auf `main`, und abgeglichen wurde nur die Richtung main → Worktree (`ensure_worktree`). Zwei Änderungen: (1) `/api/roadmap` zeigt den **committeten** Stand des Zweigs (`git show roadmap:docs/ROADMAP.md`), solange dieser voraus ist, meldet `source`/`pending_commits` und blendet auf der Seite einen Hinweis ein — auch wenn nur ein Rollout aussteht; ein Zweig hinter `main` oder ein unfertiger Zwischenstand verdrängt den Checkout nie. (2) Der Abschluss-Hook übernimmt `roadmap` nach jedem erfolgreichen Lauf automatisch per `--ff-only`, aber nur bei **reinen** `docs/`-Änderungen (`git diff --raw --no-renames`: keine Umbenennung aus `btcedu/`, keine Symlinks, keine Submodule) und nur bei sauberen Arbeitsbäumen; Code bleibt an `./run.sh` gebunden und wird als ausstehender Rollout vermerkt. 30 Tests grün (`test_roadmap_agent.py`, `test_roadmap_routes.py`, `test_deploy_window.py`) plus 181 angrenzende, `ruff check` sauber, QA-Prüfung in zweiter Runde freigegeben. |
 | 2026-11-12 | Push- und Deploy-Rechte für den Koordinator freigegeben: `git push` und `./run.sh` sind erlaubt, `sudo` bleibt gesperrt (`DENIED_TOOLS = ("shell(sudo)",)`). Als Ersatz für die menschliche Vorsicht schützt sich `run.sh` jetzt selbst — Abbruch zwischen 19:30 und 23:30 Uhr (Sendefenster, Override `ALLOW_BROADCAST_WINDOW=1`) und Abbruch, wenn es aus einem verlinkten Worktree gestartet wird (dort fehlen `.venv`/`.env`, der Lauf hätte die Erstinstallation ausgelöst). Alle ausführenden `sudo systemctl`-Aufrufe laufen mit `-n`, scheitern also sofort statt auf eine Passworteingabe zu warten; die Statusabfrage braucht gar kein `sudo` mehr. 14 Tests grün (`tests/test_deploy_window.py`, `tests/test_roadmap_agent.py`), `ruff check` sauber, QA-Prüfung in zweiter Runde freigegeben. |

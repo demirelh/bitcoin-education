@@ -13,7 +13,10 @@ Each service uses a Protocol for swappable implementations:
 - `elevenlabs_service.py` — raw HTTP (not SDK). Provider retries, quota-only
   account fallback, timestamp/alignment responses and callbacks that charge
   every successful billed request. The 750-character splitting and quality
-  retries live in `core/tts.py`.
+  retries live in `core/tts.py`. Thread-safe for parallel takes: a
+  `max_concurrent_requests` semaphore, a `release_api_call` hook for unbilled
+  attempts, a single account switch per exhausted account, and 429
+  `concurrent_limit` retried with its own backoff budget.
 - `failover_service.py` — typed node/operator client for the external control
   plane; reads bearer tokens from settings or credential files, sends
   heartbeats, manages leases/completions/reconciliation and fails closed when

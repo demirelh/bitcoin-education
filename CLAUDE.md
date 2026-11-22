@@ -195,6 +195,22 @@ switch, withdraw) is manual by design. See
   chunk, so one noisy response never rebills a whole long speaker segment. Manifests
   aggregate quality by voice; consistently clean voices use one fewer allowed attempt.
   Profile `tts.max_cost_usd` is a hard stage budget charged after every successful call.
+- **TTS parts run in parallel, the result must not.** `tts.parallel_takes`
+  (default 1 = serial; `TTS_PARALLEL_TAKES` in `.env` caps the profile value —
+  or applies directly when the profile sets none — so `=1` is the emergency
+  brake) processes that many 750-char parts at once, each with its full retry
+  chain; `tts.max_concurrent_requests` (`ELEVENLABS_MAX_CONCURRENT_REQUESTS`,
+  default 2) caps requests in flight at
+  ElevenLabs. The stage is CPU-bound by the stutter check, not by the provider, so
+  the whisper model is loaded with one worker per take. Chapters are assembled and
+  booked strictly in chapter order on the calling thread (no DB access in workers),
+  takes are written to hidden work files and moved into place. The budget *reserves*
+  each call's cost before sending, so parallel calls can never jointly overshoot
+  `tts.max_cost_usd` or `max_episode_cost_usd`. Voice quality statistics are read
+  once at stage start and never updated mid-run. After the first final failure no
+  new provider call starts; the stage fails with that original error. A 429
+  `concurrent_limit` / `too_many_concurrent_requests` is waited out with its own
+  backoff budget, not counted as a failure.
 - **A spent ElevenLabs plan is an HTTP 401, same as a bad key.** The body tells
   them apart (`detail.code` / `detail.status` = `quota_exceeded`). Reserve
   accounts live in `ELEVENLABS_API_KEY_FALLBACK` (comma-separated) and
@@ -202,7 +218,8 @@ switch, withdraw) is manual by design. See
   rejected key stays a loud failure, because silently draining the spare would
   hide the misconfiguration until nothing is left. The switch is sticky for the
   rest of the run and the rejected request is not billed, so the chunk is simply
-  re-sent.
+  re-sent. With parallel requests the switch happens once per exhausted account:
+  a rejection is compared against the account generation it was sent with.
 - **Copilot CLI calls leave no saved session.** `_call_copilot_cli()` passes a
   fresh `--session-id` and deletes `~/.copilot/session-state/<id>` (or under
   `$COPILOT_HOME`) afterwards; otherwise every pipeline call appears as a chat

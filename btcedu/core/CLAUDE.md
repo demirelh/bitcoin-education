@@ -95,7 +95,9 @@ Each v2 stage module follows the same pattern:
 - `frame_editor.py` — Gemini 2.0 Flash frame editing for tagesschau episodes (translates German text overlays to Turkish)
 - `tts.py` — fresh per-part ElevenLabs synthesis (no reusable take cache),
   750-character provider chunks, −15 LUFS normalization before quality checks,
-  adaptive per-voice retry ceilings and a profile-owned hard stage budget
+  adaptive per-voice retry ceilings and a profile-owned hard stage budget;
+  optional parallel parts (`tts.parallel_takes`) with order-independent output
+  and cost reservation before each provider call
 - `publisher.py` — upload safety checks, timeline-based chapters and
   test/production target separation. Successful PublishJobs are idempotent per
   target; test uploads stay private/independent, while production persists the

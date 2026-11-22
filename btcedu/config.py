@@ -3,7 +3,7 @@ import warnings
 from pathlib import Path
 from typing import Literal
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 logger = logging.getLogger(__name__)
@@ -187,6 +187,27 @@ class Settings(BaseSettings):
     # Playback speed for ElevenLabs voice_settings (0.7–1.2; 1.0 = normal).
     # Higher = faster/less sluggish delivery.
     elevenlabs_speed: float = 1.0
+    # Requests in flight at ElevenLabs at once, across all parallel takes of a
+    # stage. Plan caps: Starter 3, Creator 5, Pro 10 — 2 stays below every
+    # paid plan. A 429 "concurrent_limit" is still retried with backoff.
+    # Profile override: ``tts.max_concurrent_requests``.
+    elevenlabs_max_concurrent_requests: int = 2
+    # TTS takes (750-char parts incl. their loudness/noise/stutter checks)
+    # processed at once. The profile (``tts.parallel_takes``) sets the value;
+    # this setting is an upper bound on top of it, so ``TTS_PARALLEL_TAKES=1``
+    # in .env forces serial processing without editing versioned YAML (e.g.
+    # when the Pi runs short of memory). Without a profile value it applies
+    # directly. Unset or blank: profile value, else 1 (serial).
+    tts_parallel_takes: int | None = None
+
+    @field_validator("tts_parallel_takes", mode="before")
+    @classmethod
+    def _empty_parallel_takes_is_unset(cls, value):
+        # ``TTS_PARALLEL_TAKES=`` left blank in .env must mean "no cap",
+        # not a validation error that stops every btcedu process.
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     # Listening to what a take actually says. The noise check reads levels and
     # cannot see a voice stumbling over its opening words, which is how "İyi

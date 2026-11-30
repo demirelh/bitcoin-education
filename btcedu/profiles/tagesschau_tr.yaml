@@ -209,6 +209,14 @@ stage_config:
     # Every successful provider call is charged against this stage-local cap,
     # including quality retries. The global episode cap still applies too.
     max_cost_usd: 6.0
+    # Throughput (ROADMAP M4). The stage is CPU-bound by the stutter check
+    # (faster-whisper small, ~86 % of the 11-21 run; provider wait was ~4 %).
+    # On the Pi 4 four checks at once with one thread each ran 61 s per 29 s
+    # take against 93 s for one check on four threads, so 4 parts are processed
+    # at once. Provider requests stay capped at 2 — below every paid ElevenLabs
+    # plan (Starter 3). Neither value is part of the audio hash.
+    parallel_takes: 4
+    max_concurrent_requests: 2
     noise_retries: 3
     noise_floor_max_db: -55.0
     adaptive_retries: true

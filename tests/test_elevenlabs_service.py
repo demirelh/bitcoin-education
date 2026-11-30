@@ -612,3 +612,193 @@ def test_synthesize_drops_all_timings_when_one_chunk_has_none():
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+# ---------------------------------------------------------------------------
+# Parallel takes (ROADMAP M4): one service shared by several worker threads
+# ---------------------------------------------------------------------------
+
+
+def _concurrency_429(field: str = "code", value: str = "concurrent_limit"):
+    detail = {field: value, "message": "Too many concurrent requests"}
+    response = MagicMock()
+    response.status_code = 429
+    response.text = json.dumps({"detail": detail})
+    response.json.return_value = {"detail": detail}
+    return response
+
+
+def _in_threads(count: int, fn) -> list:
+    import threading
+
+    results: list = [None] * count
+    errors: list = []
+
+    def run(index):
+        try:
+            results[index] = fn(index)
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=run, args=(i,)) for i in range(count)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+    assert not errors, errors
+    return results
+
+
+@patch("btcedu.services.elevenlabs_service._measure_duration", return_value=(1.0, 44100))
+def test_concurrent_quota_rejections_switch_the_account_exactly_once(_measure):
+    """Four requests rejected by the same spent account must spend one reserve,
+    not four — each is compared against the account it was actually sent with."""
+    import threading
+
+    barrier = threading.Barrier(4, timeout=5)
+    used: list[str] = []
+    lock = threading.Lock()
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        key = headers["xi-api-key"]
+        with lock:
+            used.append(key)
+        if key == "spent":
+            barrier.wait()  # all four are in flight on the spent account at once
+            return _quota_exhausted_response()
+        return _ok_response(b"audio-" + key.encode())
+
+    service = ElevenLabsService(
+        api_key="spent",
+        default_voice_id="v1",
+        fallback_api_keys=["reserve1", "reserve2"],
+        max_concurrent_requests=4,
+    )
+    with patch("btcedu.services.elevenlabs_service.requests.post", side_effect=fake_post):
+        results = _in_threads(
+            4, lambda i: service.synthesize(TTSRequest(text=f"T{i}", voice_id="v1"))
+        )
+
+    assert service.api_key == "reserve1"
+    assert service.fallback_api_keys == ["reserve2"]
+    assert used.count("spent") == 4
+    assert used.count("reserve1") == 4
+    assert "reserve2" not in used
+    assert all(r.audio_bytes == b"audio-reserve1" for r in results)
+
+
+@patch("btcedu.services.elevenlabs_service.requests.post")
+def test_a_rejected_key_stays_loud_even_with_parallel_requests(mock_post):
+    mock_post.return_value = _rejected_key_response()
+    service = ElevenLabsService(
+        api_key="broken",
+        default_voice_id="v1",
+        fallback_api_keys=["reserve"],
+        max_concurrent_requests=2,
+    )
+    with pytest.raises(ElevenLabsAPIError):
+        service.synthesize(TTSRequest(text="Test", voice_id="v1"))
+    assert service.api_key == "broken"
+    assert service.fallback_api_keys == ["reserve"]
+
+
+@patch("btcedu.services.elevenlabs_service.time.sleep")
+@patch("btcedu.services.elevenlabs_service._measure_duration", return_value=(1.0, 44100))
+@patch("btcedu.services.elevenlabs_service.requests.post")
+def test_concurrency_429_is_waited_out_not_failed(mock_post, _measure, mock_sleep):
+    """More concurrency 429s than the ordinary 3-attempt retry budget allows."""
+    mock_post.side_effect = [
+        _concurrency_429(),
+        _concurrency_429(value="too_many_concurrent_requests"),
+        _concurrency_429(field="status"),
+        _concurrency_429(),
+        _ok_response(b"finally"),
+    ]
+    released: list[int] = []
+    billed: list[int] = []
+    service = ElevenLabsService(
+        api_key="k",
+        default_voice_id="v1",
+        before_api_call=lambda sent, chars: None,
+        after_api_call=billed.append,
+        release_api_call=released.append,
+    )
+
+    result = service.synthesize(TTSRequest(text="Test", voice_id="v1"))
+
+    assert result.audio_bytes == b"finally"
+    assert mock_post.call_count == 5
+    assert [c.args[0] for c in mock_sleep.call_args_list] == [1.0, 2.0, 4.0, 8.0]
+    assert released == [4, 4, 4, 4]  # each unbilled attempt frees its reservation
+    assert billed == [4]
+
+
+@patch("btcedu.services.elevenlabs_service.time.sleep")
+@patch("btcedu.services.elevenlabs_service.requests.post")
+def test_concurrency_429_gives_up_after_its_own_budget(mock_post, mock_sleep):
+    from btcedu.services.elevenlabs_service import CONCURRENCY_429_MAX_RETRIES
+
+    mock_post.return_value = _concurrency_429()
+    service = ElevenLabsService(api_key="k", default_voice_id="v1")
+
+    with pytest.raises(ElevenLabsAPIError) as exc_info:
+        service.synthesize(TTSRequest(text="Test", voice_id="v1"))
+
+    assert exc_info.value.status_code == 429
+    # its own budget, then the ordinary 3 attempts
+    assert mock_post.call_count == CONCURRENCY_429_MAX_RETRIES + 3
+    assert max(c.args[0] for c in mock_sleep.call_args_list) <= 30.0
+
+
+@patch("btcedu.services.elevenlabs_service._measure_duration", return_value=(1.0, 44100))
+def test_requests_in_flight_never_exceed_the_cap(_measure):
+    import threading
+    import time
+
+    lock = threading.Lock()
+    state = {"now": 0, "max": 0}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        with lock:
+            state["now"] += 1
+            state["max"] = max(state["max"], state["now"])
+        time.sleep(0.02)
+        with lock:
+            state["now"] -= 1
+        return _ok_response()
+
+    service = ElevenLabsService(api_key="k", default_voice_id="v1", max_concurrent_requests=2)
+    with patch("btcedu.services.elevenlabs_service.requests.post", side_effect=fake_post):
+        _in_threads(8, lambda i: service.synthesize(TTSRequest(text=f"T{i}", voice_id="v1")))
+
+    assert state["max"] == 2
+    assert service.request_count == 8
+    assert service.provider_wait_seconds > 0
+
+
+@patch("btcedu.services.elevenlabs_service.requests.post")
+def test_an_unbilled_failure_releases_its_reservation(mock_post):
+    response = MagicMock()
+    response.status_code = 500
+    response.text = "boom"
+    mock_post.return_value = response
+    reserved: list[int] = []
+    released: list[int] = []
+    service = ElevenLabsService(
+        api_key="k",
+        default_voice_id="v1",
+        before_api_call=lambda sent, chars: reserved.append(chars),
+        release_api_call=released.append,
+    )
+    with pytest.raises(ElevenLabsAPIError):
+        service.synthesize(TTSRequest(text="Test", voice_id="v1"))
+    assert reserved == released == [4]
+
+
+def test_concurrent_timestamp_refusals_do_not_fail_the_second_request():
+    """Two workers refused by the timestamped endpoint: both retry plainly."""
+    service = ElevenLabsService(api_key="k", default_voice_id="v")
+    assert service._disable_timestamps(ElevenLabsAPIError(422, "nope")) is True
+    # The second worker arrives after the switch; it must still resend plainly.
+    assert service._disable_timestamps(ElevenLabsAPIError(422, "nope")) is True
+    assert service.request_timestamps is False

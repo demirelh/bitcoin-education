@@ -171,3 +171,10 @@ class TestSettings:
         settings = Settings(anthropic_api_key="sk-ant-new", claude_api_key="sk-ant-old")
         assert settings.anthropic_api_key == "sk-ant-new"
         assert settings.claude_api_key == ""  # cleared after migration
+
+
+def test_blank_tts_parallel_takes_means_no_cap(monkeypatch):
+    monkeypatch.setenv("TTS_PARALLEL_TAKES", "")
+    assert Settings(_env_file=None).tts_parallel_takes is None
+    monkeypatch.setenv("TTS_PARALLEL_TAKES", "1")
+    assert Settings(_env_file=None).tts_parallel_takes == 1

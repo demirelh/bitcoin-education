@@ -90,6 +90,9 @@ next one is taken up only when the current plan reports its quota spent.
 Generated takes are levelled to −15 LUFS before the noise check reads them and
 before they are accepted — see the gotchas in `CLAUDE.md`. TTS has no reusable
 take cache: intro, chapters and outro are synthesized as ordinary fresh parts.
+Parts may be processed in parallel (`tts.parallel_takes`, provider cap
+`tts.max_concurrent_requests`); output, manifest order and hashes are identical
+to a serial run, and the cost budget is reserved before each call.
 
 ## Configuration
 

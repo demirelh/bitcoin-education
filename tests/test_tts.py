@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -868,3 +869,347 @@ def test_tts_skipped_advances_status(db_session, tmp_path):
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+# ---------------------------------------------------------------------------
+# Parallel takes (ROADMAP M4)
+# ---------------------------------------------------------------------------
+
+import threading as _threading  # noqa: E402
+import time as _time  # noqa: E402
+from datetime import UTC as _UTC  # noqa: E402
+from datetime import datetime as _datetime  # noqa: E402
+
+_LONG_TEXT = " ".join("Bu cümle burada biraz daha uzun anlatılıyor." for _ in range(40))
+# Letter codes, not digits: speech normalization would spell digits out.
+_CODES = ["aa", "ab", "ac", "ad", "ae", "af", "ag", "ah"]
+
+
+def _short_text(index: int) -> str:
+    return f"Bölüm {_CODES[index - 1]} için kısa bir haber metni."
+
+
+def _parallel_chapters(count: int, long_chapter: int | None = None) -> dict:
+    chapters = []
+    for index in range(1, count + 1):
+        text_value = _short_text(index)
+        if long_chapter == index:
+            text_value = _LONG_TEXT  # > 750 chars: several bounded chunks
+        chapters.append(
+            {
+                "chapter_id": f"ch{index:02d}",
+                "title": f"Bölüm {index}",
+                "order": index,
+                "narration": {
+                    "text": text_value,
+                    "word_count": len(text_value.split()),
+                    "estimated_duration_seconds": 10,
+                },
+                "visual": {"type": "title_card", "description": "d"},
+                "overlays": [],
+                "transitions": {"in": "fade", "out": "fade"},
+            }
+        )
+    return {
+        "schema_version": "1.0",
+        "episode_id": "ep_tts_test",
+        "title": "Parallel",
+        "total_chapters": count,
+        "estimated_duration_seconds": 10 * count,
+        "chapters": chapters,
+    }
+
+
+def _setup_parallel_episode(db_session, tmp_path, count=6, long_chapter=None):
+    episode = _setup_episode(db_session, tmp_path)
+    (tmp_path / "outputs" / "ep_tts_test" / "chapters.json").write_text(
+        json.dumps(_parallel_chapters(count, long_chapter), ensure_ascii=False),
+        encoding="utf-8",
+    )
+    return episode
+
+
+def _parallel_config(episode, settings, *, parallel_takes, max_concurrent=2, **extra):
+    resolved = _resolve_tts_config(episode, settings)
+    resolved["parallel_takes"] = parallel_takes
+    resolved["max_concurrent_requests"] = max_concurrent
+    resolved.update(extra)
+    return resolved
+
+
+@pytest.fixture
+def quiet_takes(monkeypatch):
+    """No ffmpeg/whisper: every take is clean, joins are byte concatenations."""
+    import btcedu.core.tts as tts_module
+
+    monkeypatch.setattr(tts_module, "_normalize_loudness", lambda path, **kw: None)
+    monkeypatch.setattr(tts_module, "_noise_floor_db", lambda path: -70.0)
+    monkeypatch.setattr(tts_module, "_take_runs_off", lambda *a, **k: False)
+    monkeypatch.setattr(tts_module, "_take_stutters", lambda *a, **k: False)
+
+    def _join(parts, target, pause_seconds):
+        marker = f"|pause{pause_seconds}|".encode()
+        partial = target.with_name(f".{target.stem}.partial{target.suffix}")
+        partial.write_bytes(marker.join(p.read_bytes() for p in parts))
+        partial.replace(target)
+
+    monkeypatch.setattr(tts_module, "_concat_mp3", _join)
+    fixed = _datetime(2026, 1, 2, 3, 4, 5, tzinfo=_UTC)
+    monkeypatch.setattr(tts_module, "_utcnow", lambda: fixed)
+
+
+class _ScriptedService:
+    """Fake provider: per-text delay, failure and concurrency bookkeeping."""
+
+    def __init__(self, *, delay=None, fail_on=None, **kwargs):
+        self.before_api_call = kwargs.get("before_api_call")
+        self.after_api_call = kwargs.get("after_api_call")
+        self.delay = delay or (lambda text: 0.0)
+        self.fail_on = fail_on
+        self.lock = _threading.Lock()
+        self.in_flight = 0
+        self.max_in_flight = 0
+        self.started: list[str] = []
+        self.finished: list[str] = []
+
+    def synthesize(self, request):
+        from btcedu.services.elevenlabs_service import TTSResponse
+
+        if self.before_api_call is not None:
+            self.before_api_call(0, len(request.text))
+        with self.lock:
+            self.started.append(request.text)
+            self.in_flight += 1
+            self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        try:
+            _time.sleep(self.delay(request.text))
+            if self.fail_on and self.fail_on in request.text:
+                raise RuntimeError(f"provider exploded on {self.fail_on!r}")
+        finally:
+            with self.lock:
+                self.in_flight -= 1
+        if self.after_api_call is not None:
+            self.after_api_call(len(request.text))
+        with self.lock:
+            self.finished.append(request.text)
+        return TTSResponse(
+            audio_bytes=("ID3:" + request.text).encode("utf-8"),
+            duration_seconds=len(request.text) / 15.0,
+            sample_rate=44100,
+            model=request.model,
+            voice_id=request.voice_id,
+            character_count=len(request.text),
+            cost_usd=0.30 * len(request.text) / 1000,
+        )
+
+
+def _run_with(db_session, service, episode, settings, config, force=False):
+    def _make_service(**kwargs):
+        service.before_api_call = kwargs.get("before_api_call")
+        service.after_api_call = kwargs.get("after_api_call")
+        return service
+
+    with (
+        patch("btcedu.core.tts._resolve_tts_config", return_value=config),
+        patch("btcedu.services.elevenlabs_service.ElevenLabsService", _make_service),
+    ):
+        return generate_tts(db_session, episode.episode_id, settings, force=force)
+
+
+def _outputs_snapshot(tmp_path) -> dict:
+    tts_dir = tmp_path / "outputs" / "ep_tts_test" / "tts"
+    return {
+        "manifest": (tts_dir / "manifest.json").read_text(encoding="utf-8"),
+        "provenance": (
+            tmp_path / "outputs" / "ep_tts_test" / "provenance" / "tts_provenance.json"
+        ).read_text(encoding="utf-8"),
+        "files": {
+            p.relative_to(tts_dir).as_posix(): p.read_bytes()
+            for p in sorted(tts_dir.rglob("*"))
+            if p.is_file() and p.name != "manifest.json"
+        },
+    }
+
+
+def test_parallel_takes_produce_byte_identical_output_even_in_reverse_order(
+    db_session, tmp_path, quiet_takes
+):
+    """Completion order must not leak into files, manifest, hashes or provenance."""
+    episode = _setup_parallel_episode(db_session, tmp_path, count=6, long_chapter=3)
+    settings = _make_settings(tmp_path)
+
+    serial = _ScriptedService()
+    _run_with(
+        db_session, serial, episode, settings, _parallel_config(episode, settings, parallel_takes=1)
+    )
+    serial_out = _outputs_snapshot(tmp_path)
+
+    # Later chapters finish first: ch01 sleeps longest.
+    def reverse_delay(text):
+        for index in range(1, 7):
+            if text == _short_text(index):
+                return 0.02 * (7 - index)
+        return 0.005  # chunks of the long chapter
+
+    parallel = _ScriptedService(delay=reverse_delay)
+    result = _run_with(
+        db_session,
+        parallel,
+        episode,
+        settings,
+        _parallel_config(episode, settings, parallel_takes=4),
+        force=True,
+    )
+    parallel_out = _outputs_snapshot(tmp_path)
+
+    assert parallel.max_in_flight > 1  # really ran in parallel
+    assert parallel.finished != serial.finished  # and finished out of order
+    assert parallel_out == serial_out
+    manifest = json.loads(parallel_out["manifest"])
+    assert [s["chapter_id"] for s in manifest["segments"]] == [f"ch{i:02d}" for i in range(1, 7)]
+    assert manifest["segments"][2]["metadata"]["chunks"] > 1
+    assert result.segment_count == 6
+    tts_dir = tmp_path / "outputs" / "ep_tts_test" / "tts"
+    assert not [p for p in tts_dir.rglob(".*") if p.is_file()]
+
+
+def test_parallel_takes_respect_the_provider_concurrency_cap(db_session, tmp_path, quiet_takes):
+    """Real ElevenLabsService, mocked HTTP: never more than N requests in flight."""
+    import btcedu.services.elevenlabs_service as el
+
+    episode = _setup_parallel_episode(db_session, tmp_path, count=8)
+    settings = _make_settings(tmp_path)
+    config = _parallel_config(episode, settings, parallel_takes=4, max_concurrent=2)
+    lock = _threading.Lock()
+    state = {"in_flight": 0, "max": 0, "calls": 0}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        with lock:
+            state["in_flight"] += 1
+            state["calls"] += 1
+            state["max"] = max(state["max"], state["in_flight"])
+        _time.sleep(0.03)
+        with lock:
+            state["in_flight"] -= 1
+        response = MagicMock()
+        response.status_code = 200
+        response.json.side_effect = ValueError("not json")
+        response.content = b"ID3:" + json["text"].encode()
+        return response
+
+    with (
+        patch("btcedu.core.tts._resolve_tts_config", return_value=config),
+        patch.object(el.requests, "post", side_effect=fake_post),
+        patch.object(el, "_measure_duration", return_value=(2.0, 44100)),
+    ):
+        result = generate_tts(db_session, episode.episode_id, settings)
+
+    assert result.segment_count == 8
+    assert state["calls"] == 8
+    assert state["max"] == 2  # reached, never exceeded
+
+
+def test_tight_budget_admits_no_more_parallel_calls_than_it_covers(
+    db_session, tmp_path, quiet_takes
+):
+    from btcedu.services.elevenlabs_service import _compute_cost
+    from btcedu.services.errors import PipelineError
+
+    episode = _setup_parallel_episode(db_session, tmp_path, count=8)
+    settings = _make_settings(tmp_path)
+    per_call = _compute_cost(len(_short_text(1)))
+    # Room for exactly three calls; four workers would happily send four.
+    config = _parallel_config(
+        episode, settings, parallel_takes=4, max_cost_usd=per_call * 3 + per_call / 2
+    )
+    service = _ScriptedService(delay=lambda text: 0.05)
+
+    with pytest.raises(PipelineError, match="TTS credit budget exceeded"):
+        _run_with(db_session, service, episode, settings, config)
+
+    assert len(service.started) == 3
+    assert len(service.finished) <= 3
+    db_session.refresh(episode)
+    assert episode.status == EpisodeStatus.COST_LIMIT
+
+
+def test_a_final_failure_stops_new_takes_and_keeps_the_original_error(
+    db_session, tmp_path, quiet_takes
+):
+    from btcedu.models.episode import PipelineRun
+
+    episode = _setup_parallel_episode(db_session, tmp_path, count=8)
+    settings = _make_settings(tmp_path)
+    config = _parallel_config(episode, settings, parallel_takes=2)
+    service = _ScriptedService(
+        delay=lambda text: 0.2 if text == _short_text(1) else 0.0,
+        fail_on="Bölüm ab ",
+    )
+
+    with pytest.raises(RuntimeError, match="provider exploded on 'Bölüm ab '"):
+        _run_with(db_session, service, episode, settings, config)
+
+    # ch01 was already running and may finish; nothing after the failure starts.
+    assert sorted(t.split(" ")[1] for t in service.started) == ["aa", "ab"]
+    run = db_session.query(PipelineRun).filter(PipelineRun.stage == "tts").one()
+    assert run.status == "failed"
+    assert "Bölüm ab" in run.error_message
+    tts_dir = tmp_path / "outputs" / "ep_tts_test" / "tts"
+    assert (tts_dir / "ch01.mp3").read_bytes().startswith("ID3:Bölüm aa".encode())  # kept
+    assert not (tts_dir / "ch02.mp3").exists()
+    assert not (tts_dir / "manifest.json").exists()
+    assert not [p for p in tts_dir.rglob(".*") if p.is_file()]
+
+
+def test_dry_run_with_parallel_takes_still_calls_nothing(db_session, tmp_path):
+    episode = _setup_parallel_episode(db_session, tmp_path, count=4)
+    settings = _make_settings(tmp_path)
+    settings.dry_run = True
+    config = _parallel_config(episode, settings, parallel_takes=4)
+    service = MagicMock()
+
+    with (
+        patch("btcedu.core.tts._resolve_tts_config", return_value=config),
+        patch("btcedu.services.elevenlabs_service.ElevenLabsService", return_value=service),
+    ):
+        result = generate_tts(db_session, episode.episode_id, settings)
+
+    assert result.segment_count == 4
+    service.synthesize.assert_not_called()
+
+
+def test_parallel_settings_are_not_part_of_the_voice_signature(db_session, tmp_path):
+    """Tuning throughput must never invalidate audio that already exists."""
+    episode = _setup_episode(db_session, tmp_path)
+    settings = _make_settings(tmp_path)
+    a = _parallel_config(episode, settings, parallel_takes=1, max_concurrent=1)
+    b = _parallel_config(episode, settings, parallel_takes=4, max_concurrent=3)
+    assert _voice_config_signature(a) == _voice_config_signature(b)
+
+
+def test_parallel_settings_resolve_from_profile_then_settings():
+    from btcedu.core.tts import _positive_int
+
+    assert _positive_int(4, 1) == 4
+    assert _positive_int("3", 1) == 3
+    assert _positive_int(0, 2) == 2
+    assert _positive_int(MagicMock(), 2) == 2
+    assert _positive_int(True, 2) == 2
+
+
+@pytest.mark.parametrize(
+    ("profile", "cap", "expected"),
+    [
+        (None, None, 1),  # neither set: serial, the historic behaviour
+        (4, None, 4),  # profile decides when .env is silent
+        (4, 1, 1),  # .env is the emergency brake over the versioned profile
+        (2, 3, 2),  # the cap never raises a profile value
+        (None, 3, 3),  # without a profile value the setting applies directly
+    ],
+)
+def test_parallel_takes_env_value_caps_the_profile(profile, cap, expected):
+    from btcedu.core.tts import _resolve_parallel_takes
+
+    cfg = {} if profile is None else {"parallel_takes": profile}
+    settings = SimpleNamespace(tts_parallel_takes=cap)
+    assert _resolve_parallel_takes(cfg, settings) == expected

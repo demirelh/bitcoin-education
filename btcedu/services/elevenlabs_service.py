@@ -3,6 +3,7 @@
 import base64
 import logging
 import re
+import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -40,6 +41,33 @@ _QUOTA_EXHAUSTED = re.compile(
     r"credits remaining",
     re.IGNORECASE,
 )
+
+
+# HTTP 429 comes in two flavours. A plan's concurrency cap
+# (``concurrent_limit`` / ``too_many_concurrent_requests``) only says "wait
+# until one of your own requests finishes" — it is transient by construction
+# when several takes are synthesized in parallel and must never fail a stage.
+# Everything else on 429 keeps the old, short retry budget.
+_CONCURRENCY_429 = re.compile(r"concurrent_limit|too_many_concurrent_requests", re.IGNORECASE)
+CONCURRENCY_429_MAX_RETRIES = 8
+CONCURRENCY_429_MAX_WAIT = 30.0
+
+
+def _is_concurrency_limit(response) -> bool:
+    """Whether a 429 response is the plan's concurrent-request cap."""
+    try:
+        body = response.json()
+    except Exception:  # noqa: BLE001 — body is optional on a 429
+        body = None
+    if isinstance(body, dict):
+        detail = body.get("detail")
+        if isinstance(detail, dict):
+            for key in ("code", "status"):
+                value = detail.get(key)
+                if isinstance(value, str) and _CONCURRENCY_429.search(value):
+                    return True
+    text = getattr(response, "text", "")
+    return isinstance(text, str) and bool(_CONCURRENCY_429.search(text))
 
 
 def _is_quota_exhausted(error: ElevenLabsAPIError) -> bool:
@@ -112,6 +140,8 @@ class ElevenLabsService:
         after_api_call: Callable[[int], None] | None = None,
         fallback_api_keys: Sequence[str] = (),
         request_timestamps: bool = True,
+        max_concurrent_requests: int = 0,
+        release_api_call: Callable[[int], None] | None = None,
     ):
         self.api_key = api_key
         self.default_voice_id = default_voice_id
@@ -129,6 +159,26 @@ class ElevenLabsService:
             for key in fallback_api_keys
             if key and key.strip() and key.strip() != api_key
         ]
+        # Called for an attempt that ``before_api_call`` admitted but that was
+        # never billed (non-200, network error) so a reservation can be freed.
+        self.release_api_call = release_api_call
+        # One service instance is shared by all take workers of a stage. The
+        # lock guards the account, the reserve list and the endpoint choice;
+        # ``_account_generation`` counts switches so that several requests
+        # rejected by the *same* spent account move on exactly once.
+        self._lock = threading.Lock()
+        self._account_generation = 0
+        # Caps requests actually in flight at the provider (0 = unlimited,
+        # the old serial behaviour). Backoff sleeps happen outside the slot.
+        self.max_concurrent_requests = max(0, int(max_concurrent_requests or 0))
+        self._slots = (
+            threading.BoundedSemaphore(self.max_concurrent_requests)
+            if self.max_concurrent_requests
+            else None
+        )
+        # Measurements for the stage's timing log line.
+        self.provider_wait_seconds = 0.0
+        self.request_count = 0
 
     def synthesize(self, request: TTSRequest) -> TTSResponse:
         """Synthesize text to speech.
@@ -238,13 +288,15 @@ class ElevenLabsService:
         and would throw the timings away for the rest of the run over a
         temporary condition.
         """
-        if not self.request_timestamps:
-            return False
         if error.status_code not in {400, 403, 404, 405, 422}:
             return False
         if _is_quota_exhausted(error):
             return False
-        self.request_timestamps = False
+        with self._lock:
+            if not self.request_timestamps:
+                # Another worker already switched; just resend plainly.
+                return True
+            self.request_timestamps = False
         logger.warning(
             "ElevenLabs refused the timestamped endpoint (%d: %s); continuing without "
             "word timings — subtitles will be spread across the measured duration instead",
@@ -253,7 +305,9 @@ class ElevenLabsService:
         )
         return True
 
-    def _switch_to_reserve_account(self, error: ElevenLabsAPIError) -> bool:
+    def _switch_to_reserve_account(
+        self, error: ElevenLabsAPIError, generation: int | None = None
+    ) -> bool:
         """Move to the next configured account after a quota rejection.
 
         Deliberately narrow. Only an exhausted plan justifies spending a
@@ -263,20 +317,48 @@ class ElevenLabsService:
 
         A rejected request is not billed, so nothing is lost by re-sending the
         same chunk on the new account.
+
+        ``generation`` is the account generation the failed request was sent
+        with. When parallel requests are all rejected by the same spent
+        account, only the first one to get here spends a reserve; the others
+        see that the account has already moved on and simply resend.
         """
-        if not self.fallback_api_keys:
-            return False
         if not _is_quota_exhausted(error):
             return False
-
-        self.api_key = self.fallback_api_keys.pop(0)
+        with self._lock:
+            if generation is not None and generation != self._account_generation:
+                return True
+            if not self.fallback_api_keys:
+                return False
+            self.api_key = self.fallback_api_keys.pop(0)
+            self._account_generation += 1
+            remaining = len(self.fallback_api_keys)
         logger.warning(
             "ElevenLabs quota exhausted (%s); switching to the next configured "
             "account, %d reserve(s) left after this one",
             error.detail[:120],
-            len(self.fallback_api_keys),
+            remaining,
         )
         return True
+
+    def _post_in_slot(self, url: str, payload: dict, headers: dict):
+        """One HTTP request; the caller holds the concurrency slot, if any.
+
+        The budget hook runs inside the same slot so that reservations never
+        outnumber the requests actually in flight.
+        """
+        started = time.monotonic()
+        try:
+            return requests.post(url, json=payload, headers=headers, timeout=120)
+        finally:
+            elapsed = time.monotonic() - started
+            with self._lock:
+                self.provider_wait_seconds += elapsed
+                self.request_count += 1
+
+    def _release(self, chars: int) -> None:
+        if self.release_api_call is not None:
+            self.release_api_call(chars)
 
     def _call_with_retry(
         self,
@@ -287,29 +369,74 @@ class ElevenLabsService:
         max_retries: int = 3,
         sent_chars: int = 0,
     ) -> tuple[bytes, list[WordTiming] | None]:
-        """Call ElevenLabs API with exponential backoff on rate limits."""
-        timestamps = self.request_timestamps
-        url = f"{API_BASE}/text-to-speech/{voice_id}"
-        if timestamps:
-            url += "/with-timestamps"
-        headers = {
-            "xi-api-key": self.api_key,
-            "Content-Type": "application/json",
-            "Accept": "application/json" if timestamps else "audio/mpeg",
-        }
+        """Call ElevenLabs API with exponential backoff on rate limits.
+
+        Thread-safe: account, endpoint and generation are read under the lock
+        for every attempt, so a switch made by another worker is picked up by
+        the next request of this one.
+        """
         payload = {
             "text": text,
             "model_id": model,
             "voice_settings": voice_settings,
         }
+        attempt = 0
+        concurrency_retries = 0
 
-        for attempt in range(max_retries):
+        while attempt < max_retries:
+            with self._lock:
+                api_key = self.api_key
+                generation = self._account_generation
+                timestamps = self.request_timestamps
+            url = f"{API_BASE}/text-to-speech/{voice_id}"
+            if timestamps:
+                url += "/with-timestamps"
+            headers = {
+                "xi-api-key": api_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json" if timestamps else "audio/mpeg",
+            }
+            admitted = False
+            billed = False
             try:
-                if self.before_api_call is not None:
-                    self.before_api_call(sent_chars, len(text))
-                response = requests.post(url, json=payload, headers=headers, timeout=120)
+                if self._slots is not None:
+                    self._slots.acquire()
+                try:
+                    if self.before_api_call is not None:
+                        self.before_api_call(sent_chars, len(text))
+                    admitted = True
+                    response = self._post_in_slot(url, payload, headers)
+                finally:
+                    if self._slots is not None:
+                        self._slots.release()
+
+                if response.status_code == 200:
+                    # Billed the moment the provider answers 200; settle the
+                    # budget before decoding so a decode error cannot hide it.
+                    billed = True
+                    if self.after_api_call is not None:
+                        self.after_api_call(len(text))
+                    return _decode_audio_response(response)
 
                 if response.status_code == 429:
+                    if (
+                        _is_concurrency_limit(response)
+                        and concurrency_retries < CONCURRENCY_429_MAX_RETRIES
+                    ):
+                        # Our own plan's parallel cap: wait for a slot to free
+                        # up. Not counted against the ordinary retry budget.
+                        wait_time = min(2.0**concurrency_retries, CONCURRENCY_429_MAX_WAIT)
+                        concurrency_retries += 1
+                        logger.warning(
+                            "ElevenLabs concurrency limit (%d/%d), retrying in %.0fs...",
+                            concurrency_retries,
+                            CONCURRENCY_429_MAX_RETRIES,
+                            wait_time,
+                        )
+                        self._release(len(text))
+                        admitted = False
+                        time.sleep(wait_time)
+                        continue
                     if attempt < max_retries - 1:
                         wait_time = 2**attempt
                         logger.warning(
@@ -318,64 +445,53 @@ class ElevenLabsService:
                             max_retries,
                             wait_time,
                         )
+                        self._release(len(text))
+                        admitted = False
                         time.sleep(wait_time)
+                        attempt += 1
                         continue
-                    else:
-                        raise ElevenLabsAPIError(
-                            429,
-                            f"rate limit exceeded after {max_retries} retries",
-                            "rate_limit_exceeded",
-                        )
-
-                if response.status_code != 200:
-                    error_detail = response.text[:200]
-                    error_code = None
-                    try:
-                        body = response.json()
-                        detail = body.get("detail") if isinstance(body, dict) else None
-                        if isinstance(detail, dict):
-                            # ElevenLabs reports quota exhaustion in both
-                            # fields; reading only one has already been enough
-                            # to misclassify a spent plan as a bad key.
-                            error_code = detail.get("code") or detail.get("status")
-                    except (TypeError, ValueError):
-                        pass
-                    api_error = ElevenLabsAPIError(
-                        response.status_code,
-                        error_detail,
-                        error_code,
+                    raise ElevenLabsAPIError(
+                        429,
+                        f"rate limit exceeded after {max_retries} retries",
+                        "rate_limit_exceeded",
                     )
-                    if timestamps and self._disable_timestamps(api_error):
-                        # The account or model does not serve the timestamped
-                        # endpoint. Subtitles are worth a lot less than the
-                        # broadcast, so the same chunk is fetched plainly.
-                        return self._call_with_retry(
-                            text,
-                            voice_id,
-                            model,
-                            voice_settings,
-                            max_retries=max_retries,
-                            sent_chars=sent_chars,
-                        )
-                    if self._switch_to_reserve_account(api_error):
-                        # Same chunk, fresh account. Not counted as a retry:
-                        # the first account will never answer differently.
-                        return self._call_with_retry(
-                            text,
-                            voice_id,
-                            model,
-                            voice_settings,
-                            max_retries=max_retries,
-                            sent_chars=sent_chars,
-                        )
-                    raise api_error
 
-                decoded = _decode_audio_response(response)
-                if self.after_api_call is not None:
-                    self.after_api_call(len(text))
-                return decoded
+                error_detail = response.text[:200]
+                error_code = None
+                try:
+                    body = response.json()
+                    detail = body.get("detail") if isinstance(body, dict) else None
+                    if isinstance(detail, dict):
+                        # ElevenLabs reports quota exhaustion in both
+                        # fields; reading only one has already been enough
+                        # to misclassify a spent plan as a bad key.
+                        error_code = detail.get("code") or detail.get("status")
+                except (TypeError, ValueError):
+                    pass
+                api_error = ElevenLabsAPIError(
+                    response.status_code,
+                    error_detail,
+                    error_code,
+                )
+                if timestamps and self._disable_timestamps(api_error):
+                    # The account or model does not serve the timestamped
+                    # endpoint. Subtitles are worth a lot less than the
+                    # broadcast, so the same chunk is fetched plainly.
+                    self._release(len(text))
+                    admitted = False
+                    continue
+                if self._switch_to_reserve_account(api_error, generation):
+                    # Same chunk, fresh account. Not counted as a retry:
+                    # the first account will never answer differently.
+                    self._release(len(text))
+                    admitted = False
+                    continue
+                raise api_error
 
             except requests.RequestException as e:
+                if admitted and not billed:
+                    self._release(len(text))
+                    admitted = False
                 if attempt < max_retries - 1:
                     wait_time = 2**attempt
                     logger.warning(
@@ -386,10 +502,15 @@ class ElevenLabsService:
                         wait_time,
                     )
                     time.sleep(wait_time)
+                    attempt += 1
                 else:
                     raise RuntimeError(
                         f"ElevenLabs request failed after {max_retries} retries: {e}"
                     ) from e
+            except BaseException:
+                if admitted and not billed:
+                    self._release(len(text))
+                raise
 
         raise RuntimeError(f"ElevenLabs call failed after {max_retries} attempts")
 

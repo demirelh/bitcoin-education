@@ -371,11 +371,17 @@ def check_take(audio: Path, expected_text: str, *, model, language: str = "tr") 
     return StutterVerdict(False, heard=heard)
 
 
-def load_model(name: str, *, cache_dir: str = ""):
+def load_model(name: str, *, cache_dir: str = "", num_workers: int = 1, cpu_threads: int = 0):
     """The recogniser used for the check, or ``None`` if it is not available.
 
     Kept separate so callers can load it once per episode rather than once per
     take: on a Pi the model costs more to load than a check costs to run.
+
+    ``num_workers`` > 1 lets that many threads transcribe concurrently on one
+    shared model (faster-whisper serialises calls otherwise). With parallel
+    takes, ``cpu_threads`` should split the cores between the workers: on the
+    Pi 4, 4 workers x 1 thread checked a 29 s take in 61 s each against 93 s
+    for 1 worker x 4 threads.
     """
     if not name:
         return None
@@ -386,7 +392,12 @@ def load_model(name: str, *, cache_dir: str = ""):
         return None
     try:
         return WhisperModel(
-            name, device="cpu", compute_type="int8", download_root=cache_dir or None
+            name,
+            device="cpu",
+            compute_type="int8",
+            download_root=cache_dir or None,
+            num_workers=max(1, int(num_workers)),
+            cpu_threads=max(0, int(cpu_threads)),
         )
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning("could not load the stutter-check model %r: %s", name, exc)

@@ -328,5 +328,9 @@ class TestLevellingComesBeforeTheNoiseCheck:
         )
 
         assert attempts == 2 and response is not None
-        # once per take, plus once more after the best one is written back
-        assert levelled == [target, target, target]
+        # once per take, plus once more after the best one is written back —
+        # all on the same file, which becomes ``target`` once a take is chosen
+        # (takes are processed in a hidden work file and moved into place).
+        assert len(levelled) == 3 and len(set(levelled)) == 1
+        assert levelled[0].parent == target.parent
+        assert target.exists() and not levelled[0].exists()

@@ -3,7 +3,13 @@
 import hashlib
 import json
 import logging
+import os
 import re
+import sys
+import threading
+import time
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -25,6 +31,166 @@ _TTS_MAX_REQUEST_CHARS = 750
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def _positive_int(value, default: int) -> int:
+    """A count from profile/settings; anything odd falls back to *default*."""
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        return default
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return default
+    return number if number >= 1 else default
+
+
+class _TakeCancelled(Exception):
+    """A take that was not started (or not continued) because another failed."""
+
+
+class _TakeRunner:
+    """Runs TTS takes inline (1 worker) or on a bounded thread pool.
+
+    A *take job* is one 750-character part with its full quality-retry chain
+    (synthesis, loudness, noise floor, run-off and stutter checks). Jobs never
+    touch the database; everything that does stays on the calling thread.
+
+    After the first real failure no further job starts and no further provider
+    call is admitted (see :meth:`check`); jobs already running may finish.
+    """
+
+    def __init__(self, workers: int = 1):
+        self.workers = max(1, int(workers))
+        self._abort = threading.Event()
+        self._lock = threading.Lock()
+        self.first_error: BaseException | None = None
+        self.jobs = 0
+        self._pool = (
+            ThreadPoolExecutor(max_workers=self.workers, thread_name_prefix="tts-take")
+            if self.workers > 1
+            else None
+        )
+
+    @property
+    def inline(self) -> bool:
+        return self._pool is None
+
+    @property
+    def aborted(self) -> bool:
+        return self._abort.is_set()
+
+    def fail(self, error: BaseException) -> None:
+        """Record the first real failure and stop starting new work."""
+        if isinstance(error, _TakeCancelled):
+            return
+        with self._lock:
+            if self.first_error is None:
+                self.first_error = error
+        self._abort.set()
+
+    def check(self) -> None:
+        """Raise if the stage is aborting — called before every provider call."""
+        if self._abort.is_set():
+            raise _TakeCancelled("TTS stage aborted after an earlier failure")
+
+    def submit(self, fn: Callable, *args, **kwargs) -> Future:
+        def job():
+            self.check()
+            try:
+                return fn(*args, **kwargs)
+            except BaseException as exc:
+                self.fail(exc)
+                raise
+
+        with self._lock:
+            self.jobs += 1
+        if self._pool is not None:
+            return self._pool.submit(job)
+        future: Future = Future()
+        try:
+            future.set_result(job())
+        except BaseException as exc:  # noqa: BLE001 - delivered via result()
+            future.set_exception(exc)
+        return future
+
+    def shutdown(self) -> None:
+        """Drop queued jobs, let running ones finish, release the threads."""
+        if self._pool is not None:
+            self._pool.shutdown(wait=True, cancel_futures=True)
+
+
+class _TTSBudget:
+    """Thread-safe hard budget for provider calls of one TTS stage.
+
+    The expected cost of a request is *reserved* before it is sent and
+    *settled* once it is billed (HTTP 200) or *released* when it is not, so
+    parallel requests can never jointly overshoot ``tts.max_cost_usd`` or the
+    episode cap — the check counts everything already in flight.
+    """
+
+    def __init__(
+        self,
+        tts_budget: float,
+        episode_limit: float,
+        prior_episode_cost: Callable[[], float],
+        runner: "_TakeRunner | None" = None,
+    ):
+        self.tts_budget = tts_budget
+        self.episode_limit = episode_limit
+        self._prior_episode_cost = prior_episode_cost
+        self.runner = runner
+        self._lock = threading.Lock()
+        self.spent = 0.0
+        self.reserved = 0.0
+
+    def committed(self) -> float:
+        with self._lock:
+            return self.spent + self.reserved
+
+    def reserve(self, sent_chars: int, chunk_chars: int) -> None:
+        from btcedu.services.elevenlabs_service import _compute_cost
+        from btcedu.services.errors import ErrorCategory, PipelineError
+
+        del sent_chars
+        if self.runner is not None:
+            self.runner.check()
+        episode_total_cost = self._prior_episode_cost()
+        next_cost = _compute_cost(chunk_chars)
+        with self._lock:
+            projected_tts = self.spent + self.reserved + next_cost
+            if projected_tts > self.tts_budget:
+                error = PipelineError(
+                    f"TTS credit budget exceeded before API call: "
+                    f"${projected_tts:.4f} > ${self.tts_budget:.4f}",
+                    ErrorCategory.PERMANENT_COST_LIMIT,
+                )
+                error.cost_usd = self.spent
+                raise error
+            projected_episode = episode_total_cost + projected_tts
+            if projected_episode > self.episode_limit:
+                error = PipelineError(
+                    f"Episode cost limit exceeded before TTS API call: "
+                    f"${projected_episode:.4f} > ${self.episode_limit:.4f}",
+                    ErrorCategory.PERMANENT_COST_LIMIT,
+                )
+                error.cost_usd = self.spent
+                raise error
+            self.reserved += next_cost
+
+    def settle(self, billed_chars: int) -> None:
+        from btcedu.services.elevenlabs_service import _compute_cost
+
+        cost = _compute_cost(billed_chars)
+        with self._lock:
+            self.reserved = max(0.0, self.reserved - cost)
+            self.spent += cost
+
+    def release(self, chars: int) -> None:
+        from btcedu.services.elevenlabs_service import _compute_cost
+
+        cost = _compute_cost(chars)
+        with self._lock:
+            self.reserved = max(0.0, self.reserved - cost)
 
 
 @dataclass
@@ -161,6 +327,12 @@ def generate_tts(
     session.add(pipeline_run)
     session.commit()
 
+    stage_started = time.monotonic()
+    runner: _TakeRunner | None = None
+    budget: _TTSBudget | None = None
+    tts_service = None
+    max_concurrent = 0
+    total_cost = 0.0
     try:
         # Voice/model/params + lexicon were resolved above (profile-only).
         _voice_id = tts_config["voice_id"]
@@ -187,40 +359,35 @@ def generate_tts(
             float(tts_config["max_cost_usd"]),
             float(settings.max_episode_cost_usd),
         )
-        tts_spend = 0.0
         total_cost = 0.0
 
-        def _before_tts_api_call(sent_chars: int, chunk_chars: int) -> None:
-            from btcedu.services.elevenlabs_service import _compute_cost
-            from btcedu.services.errors import ErrorCategory, PipelineError
+        # Parallel takes (M4). Quality statistics above are computed once, at
+        # stage start, from earlier manifests — never updated mid-run — so the
+        # retry limit a part gets cannot depend on which parts finished first.
+        parallel_takes = 1 if settings.dry_run else int(tts_config.get("parallel_takes", 1))
+        max_concurrent = int(tts_config.get("max_concurrent_requests", 2))
+        runner = _TakeRunner(parallel_takes)
+        if runner.inline:
+            # Serial: exactly the old behaviour, the episode cost is re-read
+            # from the database before every provider call.
+            def _prior_episode_cost() -> float:
+                return _get_episode_total_cost(session, episode_id)
 
-            del sent_chars
-            episode_total_cost = _get_episode_total_cost(session, episode_id)
-            next_cost = _compute_cost(chunk_chars)
-            projected_tts = tts_spend + next_cost
-            if projected_tts > tts_budget:
-                error = PipelineError(
-                    f"TTS credit budget exceeded before API call: "
-                    f"${projected_tts:.4f} > ${tts_budget:.4f}",
-                    ErrorCategory.PERMANENT_COST_LIMIT,
-                )
-                error.cost_usd = tts_spend
-                raise error
-            projected_episode = episode_total_cost + projected_tts
-            if projected_episode > settings.max_episode_cost_usd:
-                error = PipelineError(
-                    f"Episode cost limit exceeded before TTS API call: "
-                    f"${projected_episode:.4f} > ${settings.max_episode_cost_usd:.4f}",
-                    ErrorCategory.PERMANENT_COST_LIMIT,
-                )
-                error.cost_usd = tts_spend
-                raise error
+        else:
+            # Parallel: workers must never touch the session, so the cost of
+            # the earlier stages is read once here. This stage's own spend is
+            # tracked (and reserved ahead of each call) by the budget itself.
+            _prior_snapshot = _get_episode_total_cost(session, episode_id)
 
-        def _after_tts_api_call(billed_chars: int) -> None:
-            from btcedu.services.elevenlabs_service import _compute_cost
+            def _prior_episode_cost() -> float:
+                return _prior_snapshot
 
-            nonlocal tts_spend
-            tts_spend += _compute_cost(billed_chars)
+        budget = _TTSBudget(
+            tts_budget,
+            float(settings.max_episode_cost_usd),
+            _prior_episode_cost,
+            runner,
+        )
 
         # Create TTS service (profile model is honoured, not the global default)
         from btcedu.services.elevenlabs_service import ElevenLabsService
@@ -234,9 +401,11 @@ def generate_tts(
             api_key=settings.elevenlabs_api_key,
             default_voice_id=_voice_id,
             default_model=_model,
-            before_api_call=_before_tts_api_call,
-            after_api_call=_after_tts_api_call,
+            before_api_call=budget.reserve,
+            after_api_call=budget.settle,
+            release_api_call=budget.release,
             fallback_api_keys=_reserve_keys,
+            max_concurrent_requests=max_concurrent,
         )
 
         # Opening and closing are spoken chapters, not decorative render cards.
@@ -264,6 +433,16 @@ def generate_tts(
         total_characters = 0
 
         tts_dir.mkdir(parents=True, exist_ok=True)
+
+        pending_chapters: list[Callable[[], AudioEntry]] = []
+
+        def _book_chapter(entry: AudioEntry) -> float:
+            nonlocal total_duration, total_characters
+            audio_entries.append(entry)
+            total_duration += entry.duration_seconds
+            total_characters += entry.text_length
+            _create_media_asset_record(session, episode_id, entry)
+            return entry.cost_usd
 
         if chapter_id:
             for chapter in chapters_doc.chapters:
@@ -355,13 +534,19 @@ def generate_tts(
                     continue
 
             # Cost guard — checked BEFORE every synthesis API call.
-            episode_total_cost = _get_episode_total_cost(session, episode_id)
-            if episode_total_cost + total_cost >= settings.max_episode_cost_usd:
+            if runner.inline:
+                episode_total_cost = _get_episode_total_cost(session, episode_id)
+                stage_cost = total_cost
+            else:
+                # Pre-check only; the hard guard is the per-call reservation.
+                episode_total_cost = _prior_episode_cost()
+                stage_cost = budget.committed()
+            if episode_total_cost + stage_cost >= settings.max_episode_cost_usd:
                 from btcedu.services.errors import ErrorCategory, PipelineError
 
                 raise PipelineError(
                     f"Episode cost limit reached before TTS generation: "
-                    f"${episode_total_cost + total_cost:.4f} >= "
+                    f"${episode_total_cost + stage_cost:.4f} >= "
                     f"${settings.max_episode_cost_usd:.4f}",
                     ErrorCategory.PERMANENT_COST_LIMIT,
                 )
@@ -369,7 +554,7 @@ def generate_tts(
             # Generate audio (profile voice/model/params; synthesis text carries
             # any pronunciation-lexicon substitutions, display narration does not)
             if segments:
-                entry = _generate_multi_voice_audio(
+                finish_chapter = _start_multi_voice_audio(
                     chapter,
                     segments,
                     tts_service,
@@ -392,9 +577,10 @@ def generate_tts(
                     lexicon=lexicon,
                     text_hash=text_hash,
                     normalize=normalize,
+                    runner=runner,
                 )
             else:
-                entry = _generate_single_audio(
+                finish_chapter = _start_single_audio(
                     chapter,
                     tts_service,
                     tts_dir,
@@ -410,14 +596,18 @@ def generate_tts(
                     text_hash=text_hash,
                     max_attempts=_default_retry_limit,
                     noise_floor_max_db=tts_config["noise_floor_max_db"],
+                    runner=runner,
                 )
-            audio_entries.append(entry)
-            total_cost += entry.cost_usd
-            total_duration += entry.duration_seconds
-            total_characters += entry.text_length
+            pending_chapters.append(finish_chapter)
+            if runner.inline:
+                # Serial: the chapter is already synthesized; book it now so
+                # the next chapter's cost guard sees it, exactly as before.
+                total_cost += _book_chapter(pending_chapters.pop(0)())
 
-            # Create MediaAsset record
-            _create_media_asset_record(session, episode_id, entry)
+        # Parallel: every take is queued; assemble the chapters strictly in
+        # chapter order on this thread (DB writes stay here).
+        while pending_chapters:
+            total_cost += _book_chapter(pending_chapters.pop(0)())
 
         order_by_id = {chapter.chapter_id: chapter.order for chapter in chapters_doc.chapters}
         audio_entries.sort(key=lambda entry: order_by_id.get(entry.chapter_id, 10**9))
@@ -435,7 +625,7 @@ def generate_tts(
             "total_duration_seconds": total_duration,
             "total_characters": total_characters,
             "total_cost_usd": total_cost,
-            "provider_spend_usd": round(tts_spend, 4),
+            "provider_spend_usd": round(budget.spent, 4),
             "tts_budget_usd": tts_budget,
             "quality_by_voice": quality_by_voice,
             "segments": [asdict(entry) for entry in audio_entries],
@@ -462,7 +652,7 @@ def generate_tts(
             "total_duration_seconds": total_duration,
             "total_characters": total_characters,
             "cost_usd": total_cost,
-            "provider_spend_usd": round(tts_spend, 4),
+            "provider_spend_usd": round(budget.spent, 4),
             "tts_budget_usd": tts_budget,
         }
         provenance_path.parent.mkdir(parents=True, exist_ok=True)
@@ -511,6 +701,7 @@ def generate_tts(
             total_duration,
             total_cost,
         )
+        _log_stage_timing(episode_id, stage_started, runner, tts_service, max_concurrent)
 
         return TTSResult(
             episode_id=episode_id,
@@ -527,12 +718,23 @@ def generate_tts(
     except Exception as e:
         from btcedu.services.errors import ErrorCategory, PipelineError
 
+        if runner is not None:
+            # Stop admitting work and let in-flight takes run out. Finished
+            # takes stay on disk; like a serial failure, nothing past the
+            # failing chapter is booked and the manifest is not rewritten.
+            runner.fail(e)
+            runner.shutdown()
+            if isinstance(e, _TakeCancelled) and runner.first_error is not None:
+                e = runner.first_error
+            _log_stage_timing(episode_id, stage_started, runner, tts_service, max_concurrent)
+        _sweep_work_files(tts_dir)
+
         pipeline_run.status = RunStatus.FAILED.value
         pipeline_run.completed_at = _utcnow()
         pipeline_run.error_message = str(e)
         pipeline_run.estimated_cost_usd = max(
             total_cost,
-            tts_spend,
+            budget.spent if budget is not None else 0.0,
             float(getattr(e, "cost_usd", 0.0)),
         )
         if isinstance(e, PipelineError) and e.category == ErrorCategory.PERMANENT_COST_LIMIT:
@@ -540,7 +742,48 @@ def generate_tts(
         episode.error_message = str(e)
         session.commit()
         logger.error("TTS generation failed for %s: %s", episode_id, e)
+        if e is sys.exc_info()[1]:
+            raise
+        raise e
+    except BaseException as e:
+        # Ctrl-C / SystemExit: stop admitting paid calls before waiting for
+        # the takes still running, exactly as for an ordinary failure.
+        if runner is not None:
+            runner.fail(e)
         raise
+    finally:
+        if runner is not None:
+            runner.shutdown()
+
+
+def _log_stage_timing(episode_id, started, runner, tts_service, max_concurrent) -> None:
+    """One line per run to measure what parallel takes buy in production."""
+    wait = getattr(tts_service, "provider_wait_seconds", 0.0)
+    requests_sent = getattr(tts_service, "request_count", 0)
+    logger.info(
+        "TTS timing for %s: %.1fs wall, %d take jobs, parallel_takes=%d, "
+        "provider_concurrency=%d, %d provider requests, provider wait %.1fs",
+        episode_id,
+        time.monotonic() - started,
+        runner.jobs if runner is not None else 0,
+        runner.workers if runner is not None else 1,
+        max_concurrent,
+        requests_sent if isinstance(requests_sent, int) else 0,
+        wait if isinstance(wait, (int, float)) else 0.0,
+    )
+
+
+def _sweep_work_files(tts_dir: Path) -> None:
+    """Remove hidden take/chunk/join scratch files left by an aborted run."""
+    for directory in (tts_dir, tts_dir / "parts"):
+        if not directory.is_dir():
+            continue
+        for path in directory.glob(".*.mp3"):
+            if any(tag in path.name for tag in (".take.", ".chunk-", ".partial.")):
+                try:
+                    path.unlink()
+                except OSError:  # pragma: no cover - best effort
+                    logger.debug("Could not remove TTS scratch file %s", path)
 
 
 def _load_chapters(chapters_path: Path) -> ChapterDocument:
@@ -602,8 +845,34 @@ def _resolve_tts_config(episode, settings: Settings) -> dict:
         "noise_floor_max_db": float(cfg.get("noise_floor_max_db", _NOISE_FLOOR_WARN_DB)),
         "adaptive_retries": bool(cfg.get("adaptive_retries", True)),
         "max_cost_usd": float(cfg.get("max_cost_usd", settings.max_episode_cost_usd)),
+        # Throughput only — deliberately not part of the voice signature, so
+        # changing them never invalidates audio that already exists.
+        "parallel_takes": _resolve_parallel_takes(cfg, settings),
+        "max_concurrent_requests": _positive_int(
+            cfg.get(
+                "max_concurrent_requests",
+                getattr(settings, "elevenlabs_max_concurrent_requests", 2),
+            ),
+            2,
+        ),
         "voices": _resolve_role_voices(cfg, settings),
     }
+
+
+def _resolve_parallel_takes(cfg: dict, settings: Settings) -> int:
+    """Profile value, capped by ``TTS_PARALLEL_TAKES`` when that is set.
+
+    The cap is the operator's emergency switch: lowering it in .env must win
+    over the versioned profile, which ``run.sh``'s ``git pull`` would otherwise
+    fight with.
+    """
+    cap = getattr(settings, "tts_parallel_takes", None)
+    cap = _positive_int(cap, 1) if cap is not None else None
+    profile = cfg.get("parallel_takes")
+    if profile is None:
+        return cap or 1
+    value = _positive_int(profile, 1)
+    return min(value, cap) if cap is not None else value
 
 
 def _resolve_role_voices(cfg: dict, settings: Settings) -> dict:
@@ -838,8 +1107,12 @@ def _concat_mp3(parts: list[Path], target: Path, pause_seconds: float) -> None:
     import shutil
     import subprocess
 
+    # Written beside the target and moved into place, so a failed or
+    # interrupted join never leaves a truncated chapter under the real name.
+    partial = target.with_name(f".{target.stem}.partial{target.suffix}")
     if len(parts) == 1:
-        shutil.copyfile(parts[0], target)
+        shutil.copyfile(parts[0], partial)
+        os.replace(partial, target)
         return
 
     inputs: list[str] = []
@@ -873,11 +1146,20 @@ def _concat_mp3(parts: list[Path], target: Path, pause_seconds: float) -> None:
         "libmp3lame",
         "-q:a",
         "2",
-        str(target),
+        str(partial),
     ]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=600)
-    if result.returncode != 0 or not target.exists():
-        raise RuntimeError(f"Could not join speaker audio for {target.name}: {result.stderr[:400]}")
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, timeout=600)
+        if result.returncode != 0 or not partial.exists():
+            raise RuntimeError(
+                f"Could not join speaker audio for {target.name}: {result.stderr[:400]}"
+            )
+        os.replace(partial, target)
+    finally:
+        try:
+            partial.unlink()
+        except FileNotFoundError:
+            pass
 
 
 _NOISE_FLOOR_WARN_DB = -55.0
@@ -1012,7 +1294,7 @@ def _normalize_loudness(
     )
 
 
-def _stutter_model(settings: Settings):
+def _stutter_model(settings: Settings, workers: int = 1):
     """The recogniser used to listen to takes, loaded once per episode.
 
     Loading costs more than a check does, so the result is memoised per model
@@ -1027,17 +1309,66 @@ def _stutter_model(settings: Settings):
         return None
 
     global _STUTTER_MODELS
-    if name not in _STUTTER_MODELS:
-        from btcedu.core import tts_stutter
+    workers = max(1, int(workers))
+    key = name if workers == 1 else (name, workers)
+    with _STUTTER_MODELS_LOCK:
+        if key not in _STUTTER_MODELS:
+            from btcedu.core import tts_stutter
 
-        _STUTTER_MODELS[name] = tts_stutter.load_model(name)
-    return _STUTTER_MODELS[name]
+            if workers == 1:
+                _STUTTER_MODELS[key] = tts_stutter.load_model(name)
+            else:
+                # One shared model, *workers* concurrent transcriptions, the
+                # cores split between them (Pi 4: 4 x 1 thread is fastest).
+                threads = max(1, (os.cpu_count() or workers) // workers)
+                _STUTTER_MODELS[key] = tts_stutter.load_model(
+                    name, num_workers=workers, cpu_threads=threads
+                )
+        return _STUTTER_MODELS[key]
 
 
 _STUTTER_MODELS: dict = {}
+_STUTTER_MODELS_LOCK = threading.Lock()
 
 
 def _synthesize_clean_take(
+    tts_service,
+    request,
+    target: Path,
+    *,
+    max_attempts: int,
+    noise_floor_max_db: float,
+    label: str,
+    stutter_model=None,
+):
+    """Synthesize *request* into *target*, retrying while the take is unusable.
+
+    Every take is written and checked in a hidden work file next to *target*
+    which only replaces *target* once a take has been chosen, so an aborted or
+    failed run never leaves a half-processed file under the real name.
+    Returns ``(response, noise_floor_db, attempts)``.
+    """
+    work = target.with_name(f".{target.stem}.take{target.suffix}")
+    try:
+        result = _clean_take_loop(
+            tts_service,
+            request,
+            work,
+            max_attempts=max_attempts,
+            noise_floor_max_db=noise_floor_max_db,
+            label=label,
+            stutter_model=stutter_model,
+        )
+        os.replace(work, target)
+        return result
+    finally:
+        try:
+            work.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def _clean_take_loop(
     tts_service,
     request,
     target: Path,
@@ -1271,11 +1602,40 @@ def _synthesize_chunked_clean_take(
     stutter_model=None,
 ):
     """Synthesize and validate bounded chunks so retries only rebuy one chunk."""
+    return _start_chunked_clean_take(
+        tts_service,
+        request,
+        target,
+        runner=_TakeRunner(1),
+        max_attempts=max_attempts,
+        noise_floor_max_db=noise_floor_max_db,
+        label=label,
+        stutter_model=stutter_model,
+    )()
+
+
+def _start_chunked_clean_take(
+    tts_service,
+    request,
+    target: Path,
+    *,
+    runner: _TakeRunner,
+    max_attempts: int,
+    noise_floor_max_db: float,
+    label: str,
+    stutter_model=None,
+) -> Callable[[], tuple]:
+    """Queue every chunk of *request* as a take job; return the assembler.
+
+    The returned callable waits for the chunks **in text order** and joins
+    them, so the result never depends on which chunk finished first.
+    """
     from btcedu.services.elevenlabs_service import TTSResponse, WordTiming
 
     chunks = _tts_chunks(request.text)
     if len(chunks) == 1:
-        return _synthesize_clean_take(
+        future = runner.submit(
+            _synthesize_clean_take,
             tts_service,
             request,
             target,
@@ -1284,6 +1644,7 @@ def _synthesize_chunked_clean_take(
             label=label,
             stutter_model=stutter_model,
         )
+        return future.result
 
     logger.info(
         "%s: split %d characters into %d bounded TTS requests",
@@ -1292,17 +1653,13 @@ def _synthesize_chunked_clean_take(
         len(chunks),
     )
     chunk_paths: list[Path] = []
-    responses = []
-    floors: list[float] = []
-    total_takes = 0
-    total_cost = 0.0
-    total_duration = 0.0
-    word_timings: list[WordTiming] | None = []
-    try:
-        for index, chunk in enumerate(chunks):
-            chunk_path = target.with_name(f".{target.stem}.chunk-{index:02d}{target.suffix}")
-            chunk_paths.append(chunk_path)
-            response, floor, takes = _synthesize_clean_take(
+    futures: list[Future] = []
+    for index, chunk in enumerate(chunks):
+        chunk_path = target.with_name(f".{target.stem}.chunk-{index:02d}{target.suffix}")
+        chunk_paths.append(chunk_path)
+        futures.append(
+            runner.submit(
+                _synthesize_clean_take,
                 tts_service,
                 replace(request, text=chunk),
                 chunk_path,
@@ -1311,45 +1668,59 @@ def _synthesize_chunked_clean_take(
                 label=f"{label} chunk {index + 1}/{len(chunks)}",
                 stutter_model=stutter_model,
             )
-            responses.append(response)
-            total_takes += takes
-            total_cost += response.cost_usd * takes
-            if floor is not None:
-                floors.append(floor)
-            if word_timings is not None:
-                if response.word_timings is None:
-                    word_timings = None
-                else:
-                    word_timings.extend(
-                        WordTiming(
-                            word.word,
-                            word.start + total_duration,
-                            word.end + total_duration,
-                        )
-                        for word in response.word_timings
-                    )
-            total_duration += response.duration_seconds
-
-        _concat_mp3(chunk_paths, target, 0.0)
-        first = responses[0]
-        average_take_cost = total_cost / total_takes if total_takes else 0.0
-        combined = TTSResponse(
-            audio_bytes=target.read_bytes(),
-            duration_seconds=total_duration,
-            sample_rate=first.sample_rate,
-            model=first.model,
-            voice_id=first.voice_id,
-            character_count=len(request.text),
-            cost_usd=average_take_cost,
-            word_timings=word_timings or None,
         )
-        return combined, max(floors) if floors else None, total_takes
-    finally:
-        for chunk_path in chunk_paths:
-            try:
-                chunk_path.unlink()
-            except FileNotFoundError:
-                pass
+
+    def finish():
+        responses = []
+        floors: list[float] = []
+        total_takes = 0
+        total_cost = 0.0
+        total_duration = 0.0
+        word_timings: list[WordTiming] | None = []
+        try:
+            for future in futures:
+                response, floor, takes = future.result()
+                responses.append(response)
+                total_takes += takes
+                total_cost += response.cost_usd * takes
+                if floor is not None:
+                    floors.append(floor)
+                if word_timings is not None:
+                    if response.word_timings is None:
+                        word_timings = None
+                    else:
+                        word_timings.extend(
+                            WordTiming(
+                                word.word,
+                                word.start + total_duration,
+                                word.end + total_duration,
+                            )
+                            for word in response.word_timings
+                        )
+                total_duration += response.duration_seconds
+
+            _concat_mp3(chunk_paths, target, 0.0)
+            first = responses[0]
+            average_take_cost = total_cost / total_takes if total_takes else 0.0
+            combined = TTSResponse(
+                audio_bytes=target.read_bytes(),
+                duration_seconds=total_duration,
+                sample_rate=first.sample_rate,
+                model=first.model,
+                voice_id=first.voice_id,
+                character_count=len(request.text),
+                cost_usd=average_take_cost,
+                word_timings=word_timings or None,
+            )
+            return combined, max(floors) if floors else None, total_takes
+        finally:
+            for chunk_path in chunk_paths:
+                try:
+                    chunk_path.unlink()
+                except FileNotFoundError:
+                    pass
+
+    return finish
 
 
 _DURATION_MIN_RATIO = 0.5
@@ -1489,6 +1860,42 @@ def _generate_multi_voice_audio(
     voice fall back to the profile's main voice, so an incomplete configuration
     degrades to today's behaviour instead of failing.
     """
+    return _start_multi_voice_audio(
+        chapter,
+        segments,
+        tts_service,
+        output_dir,
+        settings,
+        role_voices=role_voices,
+        fallback=fallback,
+        lexicon=lexicon,
+        text_hash=text_hash,
+        pause_seconds=pause_seconds,
+        normalize=normalize,
+        runner=_TakeRunner(1),
+    )()
+
+
+def _start_multi_voice_audio(
+    chapter,
+    segments: list[dict],
+    tts_service,
+    output_dir: Path,
+    settings: Settings,
+    *,
+    role_voices: dict,
+    fallback: dict,
+    lexicon: dict,
+    text_hash: str,
+    pause_seconds: float = 0.35,
+    normalize: bool = True,
+    runner: _TakeRunner,
+) -> Callable[[], AudioEntry]:
+    """Queue every speaker part of *chapter*; return the chapter assembler.
+
+    Parts are collected, timed and joined strictly in segment order inside the
+    returned callable, which must run on the caller's thread.
+    """
     from btcedu.services.elevenlabs_service import TTSRequest
 
     parts_dir = output_dir / "parts"
@@ -1505,26 +1912,85 @@ def _generate_multi_voice_audio(
     mp3_filename = f"{chapter.chapter_id}.mp3"
     mp3_path = output_dir / mp3_filename
 
-    part_paths: list[Path] = []
-    part_meta: list[dict] = []
-    total_cost = 0.0
-    total_duration = 0.0
-    used_fallback: set[str] = set()
-    # Timings arrive relative to each part; the subtitle track needs them
-    # relative to the chapter, so every part is shifted by what plays before
-    # it — the parts already spoken plus the pause between each of them.
-    word_timings: list[dict] | None = []
-
+    # Phase 1: queue every part. Nothing here waits for a take.
+    pending: list[tuple] = []
     for index, segment in enumerate(segments):
         role = segment["role"]
         voice = role_voices.get(role) or fallback
-        if not voice.get("voice_id_configured", True):
-            used_fallback.add(role)
         spoken = _synthesis_text(segment["text"], lexicon, normalize)
         part_path = parts_dir / f"{chapter.chapter_id}_{index:02d}_{role}.mp3"
 
         if settings.dry_run:
             part_path.write_bytes(_create_silent_mp3())
+            pending.append((segment, voice, spoken, part_path, None))
+            continue
+        finish_part = _start_chunked_clean_take(
+            tts_service,
+            TTSRequest(
+                text=spoken,
+                voice_id=voice.get("voice_id") or settings.elevenlabs_voice_id,
+                model=voice.get("model") or settings.elevenlabs_model,
+                stability=voice.get("stability"),
+                similarity_boost=voice.get("similarity_boost"),
+                style=voice.get("style"),
+                use_speaker_boost=voice.get("use_speaker_boost"),
+                speed=voice.get("speed"),
+            ),
+            part_path,
+            runner=runner,
+            max_attempts=int(
+                voice.get(
+                    "effective_noise_retries",
+                    voice.get("noise_retries", _NOISE_MAX_TAKES),
+                )
+            ),
+            noise_floor_max_db=float(voice.get("noise_floor_max_db", _NOISE_FLOOR_WARN_DB)),
+            label=f"Chapter {chapter.chapter_id} part {index:02d} ({role})",
+            stutter_model=_stutter_model(settings, runner.workers),
+        )
+        pending.append((segment, voice, spoken, part_path, finish_part))
+
+    return lambda: _finish_multi_voice_audio(
+        chapter,
+        segments,
+        settings,
+        pending,
+        mp3_path=mp3_path,
+        mp3_filename=mp3_filename,
+        text_hash=text_hash,
+        pause_seconds=pause_seconds,
+    )
+
+
+def _finish_multi_voice_audio(
+    chapter,
+    segments: list[dict],
+    settings: Settings,
+    pending: list[tuple],
+    *,
+    mp3_path: Path,
+    mp3_filename: str,
+    text_hash: str,
+    pause_seconds: float,
+) -> AudioEntry:
+    """Collect the parts in segment order, join them and describe the chapter."""
+    part_paths: list[Path] = []
+    part_meta: list[dict] = []
+    total_cost = 0.0
+    total_duration = 0.0
+    used_fallback: set[str] = set()
+    model = None
+    # Timings arrive relative to each part; the subtitle track needs them
+    # relative to the chapter, so every part is shifted by what plays before
+    # it — the parts already spoken plus the pause between each of them.
+    word_timings: list[dict] | None = []
+
+    for index, (segment, voice, spoken, part_path, finish_part) in enumerate(pending):
+        role = segment["role"]
+        if not voice.get("voice_id_configured", True):
+            used_fallback.add(role)
+
+        if finish_part is None:
             duration = 0.0
             cost = 0.0
             model = voice.get("model")
@@ -1532,29 +1998,7 @@ def _generate_multi_voice_audio(
             takes = 1
             part_words = None
         else:
-            response, noise_floor, takes = _synthesize_chunked_clean_take(
-                tts_service,
-                TTSRequest(
-                    text=spoken,
-                    voice_id=voice.get("voice_id") or settings.elevenlabs_voice_id,
-                    model=voice.get("model") or settings.elevenlabs_model,
-                    stability=voice.get("stability"),
-                    similarity_boost=voice.get("similarity_boost"),
-                    style=voice.get("style"),
-                    use_speaker_boost=voice.get("use_speaker_boost"),
-                    speed=voice.get("speed"),
-                ),
-                part_path,
-                max_attempts=int(
-                    voice.get(
-                        "effective_noise_retries",
-                        voice.get("noise_retries", _NOISE_MAX_TAKES),
-                    )
-                ),
-                noise_floor_max_db=float(voice.get("noise_floor_max_db", _NOISE_FLOOR_WARN_DB)),
-                label=f"Chapter {chapter.chapter_id} part {index:02d} ({role})",
-                stutter_model=_stutter_model(settings),
-            )
+            response, noise_floor, takes = finish_part()
             duration = response.duration_seconds
             cost = response.cost_usd * takes
             model = response.model
@@ -1663,6 +2107,48 @@ def _generate_single_audio(
 ) -> AudioEntry:
     """Generate audio for a single chapter.
 
+    Serial wrapper around :func:`_start_single_audio`; see there.
+    """
+    return _start_single_audio(
+        chapter,
+        tts_service,
+        output_dir,
+        settings,
+        voice_id=voice_id,
+        model=model,
+        stability=stability,
+        similarity_boost=similarity_boost,
+        style=style,
+        speed=speed,
+        use_speaker_boost=use_speaker_boost,
+        synthesis_text=synthesis_text,
+        text_hash=text_hash,
+        max_attempts=max_attempts,
+        noise_floor_max_db=noise_floor_max_db,
+    )()
+
+
+def _start_single_audio(
+    chapter,
+    tts_service,
+    output_dir: Path,
+    settings: Settings,
+    *,
+    voice_id: str,
+    model: str,
+    stability: float | None = None,
+    similarity_boost: float | None = None,
+    style: float | None = None,
+    speed: float | None = None,
+    use_speaker_boost: bool | None = None,
+    synthesis_text: str | None = None,
+    text_hash: str | None = None,
+    max_attempts: int = _NOISE_MAX_TAKES,
+    noise_floor_max_db: float = _NOISE_FLOOR_WARN_DB,
+    runner: _TakeRunner | None = None,
+) -> Callable[[], AudioEntry]:
+    """Queue the take(s) for a single chapter; return the entry builder.
+
     ``synthesis_text`` is what the engine actually speaks (after any
     pronunciation-lexicon substitutions); the display narration length/hash is
     derived from the original chapter narration so the manifest stays aligned
@@ -1697,7 +2183,7 @@ def _generate_single_audio(
         # Write a minimal silent MP3 placeholder
         silent_mp3 = _create_silent_mp3()
         mp3_path.write_bytes(silent_mp3)
-        return AudioEntry(
+        return lambda: AudioEntry(
             chapter_id=chapter.chapter_id,
             chapter_title=chapter.title,
             text_length=len(narration_text),
@@ -1725,15 +2211,45 @@ def _generate_single_audio(
         speed=effective_speed,
     )
 
-    response, noise_floor, takes = _synthesize_chunked_clean_take(
+    finish_take = _start_chunked_clean_take(
         tts_service,
         request,
         mp3_path,
+        runner=runner if runner is not None else _TakeRunner(1),
         max_attempts=max_attempts,
         noise_floor_max_db=noise_floor_max_db,
         label=f"Chapter {chapter.chapter_id}",
-        stutter_model=_stutter_model(settings),
+        stutter_model=_stutter_model(settings, runner.workers if runner is not None else 1),
     )
+    return lambda: _finish_single_audio(
+        chapter,
+        finish_take,
+        mp3_path=mp3_path,
+        mp3_filename=mp3_filename,
+        narration_text=narration_text,
+        spoken_text=spoken_text,
+        text_hash=text_hash,
+        lexicon_applied=lexicon_applied,
+        max_attempts=max_attempts,
+        noise_floor_max_db=noise_floor_max_db,
+    )
+
+
+def _finish_single_audio(
+    chapter,
+    finish_take: Callable[[], tuple],
+    *,
+    mp3_path: Path,
+    mp3_filename: str,
+    narration_text: str,
+    spoken_text: str,
+    text_hash: str,
+    lexicon_applied: bool,
+    max_attempts: int,
+    noise_floor_max_db: float,
+) -> AudioEntry:
+    """Wait for the chapter's take(s) and describe the result."""
+    response, noise_floor, takes = finish_take()
 
     size_bytes = mp3_path.stat().st_size
 

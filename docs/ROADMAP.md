@@ -279,12 +279,10 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 3. **Wartet:** YouTube-Prüfantrag läuft (gemeldet 30.11.); nach der Freigabe
    `upload_method: api` setzen.
 4. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
-5. **Du:** Impressum-Seite freischalten: `sudo bash data/public/install-public-pages.sh`
-   (der Kanal verlinkt sie bereits).
-6. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
+5. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
    „Öffentlich" stellen.
-7. **Du:** HeyGen-Zugang für den Avatar-Pilot (M3) und Domain für die Website (E4).
-8. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
+6. **Du:** HeyGen-Zugang für den Avatar-Pilot (M3) und Domain für die Website (E4).
+7. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
    (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook mit
    QA-Freigabe einrichten.
 
@@ -301,7 +299,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
-| 2026-11-30 | Kanal-Auftritt: Name ALMANYA24, Banner, Profilbild, Wasserzeichen (`assets/almanya24/channel/`, `bc716e4`), türkische Beschreibung, Links (Website, Impressum, Datenschutz), Kontakt-E-Mail. Impressum-Seite angelegt, Freischaltung braucht sudo. |
+| 2026-11-30 | Kanal-Auftritt: Name ALMANYA24, Banner, Profilbild, Wasserzeichen (`assets/almanya24/channel/`, `bc716e4`), türkische Beschreibung, Links (Website, Impressum, Datenschutz), Kontakt-E-Mail. Impressum-Seite live (https://sahimi.app/almanya24/impressum/). |
 | 2026-11-30 | Studio-Upload Ende zu Ende getestet (privat, mit Untertiteln, 1:44 min; Testvideos gelöscht), Untertitel-Dialog repariert (`e20aa8c`). Dashboard-Schalter „YouTube" für die Sichtbarkeit neuer Uploads, Standard `unlisted` (`1cac60c`). M1 bis auf Kanal-Auftritt und API-Prüfung erledigt. |
 | 2026-11-30 | Automatischer Upload über YouTube Studio (Browser auf dem Pi) statt API, bis das Kontingent kommt – Entscheidung des Betreibers, ToS-Risiko bewusst getragen. Profil: `auto_publish: true`, Ziel production, `nicht gelistet`, nur Folgen < 24 h. Folge 29.11. als hochgeladen eingetragen. Offen: einmalige Anmeldung `btcedu youtube-studio-login` auf dem Pi-Desktop. |
 | 2026-11-30 | Erstes Video auf dem Kanal: Folge 29.11. von Hand über YouTube Studio hochgeladen, **nicht gelistet** (https://youtu.be/ggl-skCh9xs), mit Kapiteln, türkischen Untertiteln und KI-Kennzeichnung. API-Uploads warten weiter auf die Kontingent-Prüfung. Öffentliche Seiten unter https://sahimi.app/almanya24/ live. |

@@ -149,7 +149,7 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 - [ ] **Du:** YouTube-Kanal als Brand-Konto anlegen (Name, Logo, Banner, Beschreibung, Impressum-Link) – Runbook `docs/runbooks/youtube-test-environment.md`
 - [x] **Du:** Google-Cloud-Projekt, YouTube Data API v3, OAuth-Zustimmungsbildschirm. Im Status „Testing" laufen Freigaben nach 7 Tagen ab – für den Dauerbetrieb auf „In production" stellen
 - [x] **Du:** `btcedu youtube-auth --target production` ausführen; Kanal-ID in `.env` eintragen
-- [ ] **Du:** YouTube-API-Prüfung („Audit and Quota Extension") beantragen. Uploads über die API aus ungeprüften Projekten bleiben sonst privat
+- [ ] **Du:** YouTube-API-Prüfung („Audit and Quota Extension") beantragen. Uploads über die API aus ungeprüften Projekten bleiben sonst privat – *beantragt, Prüfung läuft (30.11.)*
 - [x] **Agent:** Upload kennzeichnet KI-Inhalte (`status.containsSyntheticMedia`) und schreibt den KI-Hinweis in die Beschreibung
 - [x] **Agent + Du:** Eine Folge mit `btcedu publish --episode-id … --target production --privacy unlisted` hochladen und prüfen
 - [x] **Du:** Danach `auto_publish: true` und Ziel `production` freigeben (zunächst `unlisted`, nach einer Woche `public`)
@@ -276,7 +276,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    `TTS_PARALLEL_TAKES=1`).
 2. **Agent:** Stotterprüfung auf Satzanfänge beschränken (entschieden 30.11.), nach dem
    Messlauf.
-3. **Du:** YouTube-Prüfantrag („Audit and Quota Extension") abschicken; danach
+3. **Wartet:** YouTube-Prüfantrag läuft (gemeldet 30.11.); nach der Freigabe
    `upload_method: api` setzen.
 4. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
 5. **Du:** Kanal-Auftritt vervollständigen (Logo, Banner, Beschreibung, Impressum-Link).

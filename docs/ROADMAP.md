@@ -157,8 +157,8 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 ### M2 – Rechtliche und strategische Absicherung
 
 - [ ] **Du:** Einmalige Beratung Medien-/Urheberrecht zu Übersetzung der tagesschau, Impressum, KI-Kennzeichnung (EU AI Act Art. 50) – vor der Monetarisierung
-- [ ] **Du:** Entscheidung E1 treffen
-- [ ] **Agent:** Bei „Newsroom zuerst": Videoskript aus der geprüften Newsroom-Artikelrevision statt aus der Übersetzung erzeugen (Arbeitspaket N7 in `docs/plans/almanya24-news-platform/work-packages.md`); tagesschau bleibt Themen- und Faktensignal
+- [x] **Du:** Entscheidung E1 treffen (30.11.: bei der Übersetzung bleiben)
+- [ ] ~~**Agent:** Bei „Newsroom zuerst":~~ entfällt nach E1 – Videoskript aus der geprüften Newsroom-Artikelrevision statt aus der Übersetzung erzeugen (Arbeitspaket N7 in `docs/plans/almanya24-news-platform/work-packages.md`); tagesschau bleibt Themen- und Faktensignal
 
 ### M3 – Avatar-Pilot
 
@@ -173,9 +173,10 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 - [ ] **Agent:** TTS-Kapitel parallel synthetisieren (Ziel < 10 min statt 28 min, innerhalb der ElevenLabs-Gleichzeitigkeitsgrenze)
   - [x] Parallelisierung umgesetzt (`1150e69`, Hochrechnung 26 → ≈ 16–17 min) – Ziel noch nicht erreicht, Engpass ist die Stotterprüfung
   - [ ] **Agent:** ersten Produktionslauf messen (Log „TTS timing for …", Spitzenspeicher)
-  - [ ] **Du:** entscheiden, ob die Stotterprüfung billiger werden darf (z. B. Modell `base` oder nur Satzanfang) – nötig für < 10 min
+  - [x] **Du:** Stotterprüfung darf billiger werden (30.11.: nur Satzanfänge prüfen)
+  - [ ] **Agent:** Stotterprüfung auf die Satzanfänge beschränken, danach Laufzeit messen (Ziel TTS < 10 min)
 - [ ] **Agent:** Avatar-Erzeugung parallel zur übrigen Renderer-Vorbereitung (wartet auf E2, Avatar ist aus)
-- [ ] **Agent:** Textmodelle des Produktionspfads auf direkte API mit Kostenerfassung (E3)
+- [ ] ~~**Agent:** Textmodelle des Produktionspfads auf direkte API mit Kostenerfassung (E3)~~ entfällt nach E3 (Copilot CLI bleibt)
 - [ ] **Agent:** Hörprobe ElevenLabs-Modelle; Transkriptionsvergleich per `regression-run` (braucht Budget)
 - [ ] Ziel erreicht: 7 Tage in Folge vor 21:30 Uhr online
 
@@ -259,9 +260,9 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Nr. | Frage | Empfehlung |
 |---|---|---|
-| E1 | Bleibt die Sendung eine Übersetzung der tagesschau oder wird sie aus eigenen, belegten Newsroom-Texten erzeugt? | Newsroom zuerst – senkt Rechte- und Ablehnungsrisiko, nutzt vorhandene Arbeit |
-| E2 | Avatar-Option A, B oder C? | A als Pilot, B als Ziel |
-| E3 | Textmodelle im Produktionspfad: Copilot CLI oder direkte API? | direkte API mit Budget |
+| E1 | Bleibt die Sendung eine Übersetzung der tagesschau oder wird sie aus eigenen, belegten Newsroom-Texten erzeugt? | **Entschieden 30.11.: bei der Übersetzung bleiben** (Risiko bewusst getragen; Rechtsberatung vor Monetarisierung bleibt empfohlen) |
+| E2 | Avatar-Option A, B oder C? | **Entschieden 30.11.: A als Pilot, B als Ziel** |
+| E3 | Textmodelle im Produktionspfad: Copilot CLI oder direkte API? | **Entschieden 30.11.: Copilot CLI bleibt** |
 | E4 | Domain und Markenname der Website | – |
 | E5 | Ab wann `public` statt `unlisted`? | nach 7 fehlerfreien Tagen und erteilter API-Prüfung |
 
@@ -280,7 +281,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 6. **Agent:** TTS-Parallelisierung (`1150e69`) ist ausgerollt (30.11.); heute Abend den
    ersten Lauf messen (Laufzeit, Spitzenspeicher). Notschalter bei Problemen:
    `TTS_PARALLEL_TAKES=1` in `.env`.
-7. **Du:** Stotterprüfung billiger machen ja/nein (nötig für TTS < 10 min).
+7. **Agent:** Stotterprüfung auf Satzanfänge beschränken (entschieden 30.11.), nach dem Messlauf der Parallelisierung.
 8. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
    (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook im
    Produktions-Checkout einrichten, der nur Commits mit maschinenlesbarer
@@ -299,6 +300,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-11-30 | Entscheidungen: E1 bei der Übersetzung bleiben, E2 Avatar A als Pilot/B als Ziel, E3 Copilot CLI bleibt, Stotterprüfung nur Satzanfänge. Für den YouTube-Antrag: eigenständiges Upload-Skript `scripts/youtube_upload.py` (öffentlich), Installationsskript für die öffentlichen Seiten (`data/public/install-public-pages.sh`, braucht sudo). |
 | 2026-11-30 | Stand geprüft: Pipeline 13.–29.11. ohne Fehlschlag, 2,75–4,24 USD/Folge, fertig 21:25–22:03 Uhr; YouTube-Kontingent weiter 0, öffentliche Seiten noch 401. Ausgerollt: TTS-Parallelisierung (M4), KI-Kennzeichnung beim Upload (`containsSyntheticMedia` + Hinweis in der Beschreibung), Koordinator mit festem Modell. Hängender Koordinator-Lauf vom 22.11. geschlossen. |
 | 2026-11-22 | M4 TTS parallelisiert (`1150e69`): Messung der letzten 10 Folgen Median ≈ 26 min (3–42 min), davon ≈ 86 % Stotterprüfung (faster-whisper `small`, CPU), ≈ 8 % ffmpeg, nur ≈ 4 % ElevenLabs-Wartezeit. Jetzt 4 Teile parallel inkl. aller Prüfungen, max. 2 ElevenLabs-Anfragen, Ausgabe byte-identisch, Budget threadsicher, Notschalter `TTS_PARALLEL_TAKES=1`. Hochrechnung ≈ 16–17 min, Ziel < 10 min nicht erreicht (Haken bleibt offen). 177 Tests grün, `ruff` sauber, QA freigegeben mit Auflage: nicht im Sendefenster ausrollen, ersten Lauf überwachen. Übrige M4-Punkte blockiert: Avatar (E2), Textmodelle (E3), Hörprobe (kein Budget). |
 | 2026-11-13 | Google Cloud „ana-haber“ geprüft: YouTube Data API v3 aktiv, OAuth-App „In Produktion“/extern, Desktop-Client vorhanden, Token auf dem Pi erneuerbar. **Blocker:** Kontingent „Queries per day“ = 0 → jeder API-Aufruf scheitert mit `quotaExceeded`; erhöhbar nur über das YouTube-API-Prüfformular (Betreiber). |

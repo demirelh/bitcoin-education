@@ -16,6 +16,8 @@ else:  # executed directly, e.g. by the systemd unit
 ROOT = data_root()
 SITE = ROOT / "site" / "current"
 SCREENSHOTS = (ROOT / "screenshots").resolve()
+#: Written by fetch_markets.py outside the site build, which is replaced daily.
+MARKETS = ROOT / "markets.json"
 
 
 class PreviewHandler(SimpleHTTPRequestHandler):
@@ -24,6 +26,8 @@ class PreviewHandler(SimpleHTTPRequestHandler):
 
     def translate_path(self, path: str) -> str:
         request_path = unquote(urlsplit(path).path)
+        if request_path == "/assets/markets.json":
+            return str(MARKETS)
         prefix = "/_screenshots/"
         if request_path.startswith(prefix):
             name = request_path.removeprefix(prefix)

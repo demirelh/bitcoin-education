@@ -14,6 +14,7 @@ the verification runs use it so they never touch the real acceptance data.
 | `serve_preview.py` | Serves `<data>/site/current` on `127.0.0.1:8765`. The `ExecStart` target of the systemd unit. Directory listings are refused and only four named screenshots are reachable outside the site root. |
 | `build_current_preview.py` | The bounded live harness: research, claim checking, Turkish drafting and media selection for the planned stories, under a hard call and budget guard. |
 | `build_review_page.py` | Renders `<data>/site/current/_inceleme/index.html`: the stored, unapproved draft with its picture credit, claims, verdicts and source passages. |
+| `fetch_markets.py` | Writes the site's market ticker (USD, EUR, GBP, gram gold, silver, BIST 100 from Truncgil Finans; BTC/TRY from Binance) to `<data>/markets.json`, which `serve_preview.py` serves as `/assets/markets.json`. Cron every 5 minutes; a failed fetch keeps the old file. |
 | `build_preview.py` | The older fixture-only preview. No provider call, no network. |
 
 ## Runtime data (never committed)

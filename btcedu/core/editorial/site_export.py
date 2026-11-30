@@ -174,6 +174,7 @@ def _page(
     search = _site_path(config, "/arama/")
     stylesheet = _site_path(config, "/assets/site.css")
     logo = _site_path(config, "/assets/logo.svg")
+    markets = _site_path(config, "/assets/markets.js")
     imprint = _site_path(config, "/kunye/")
     privacy = _site_path(config, "/gizlilik/")
     navigation = "".join(
@@ -199,8 +200,14 @@ def _page(
         f"<title>{_e(title)}</title>\n"
         f'<link rel="stylesheet" href={quoteattr(stylesheet)}>\n'
         f'<link rel="icon" type="image/svg+xml" href={quoteattr(logo)}>\n'
+        f"<script src={quoteattr(markets)} defer></script>\n"
         f"{head}</head>\n<body>\n"
-        '<header class="site"><div class="masthead">'
+        '<header class="site">'
+        '<div class="topbar"><div class="topbar-inner">'
+        '<span class="today" id="today"></span>'
+        '<ul class="ticker" id="ticker" aria-label="Piyasalar"></ul>'
+        "</div></div>"
+        '<div class="masthead">'
         f'<a class="brand" href={quoteattr(home)}>'
         f'<img src={quoteattr(logo)} alt="" width="56" height="56">'
         f"<span>{_e(config.site_name)}</span></a>"
@@ -554,6 +561,7 @@ def build_site(
             ),
         )
         _write(target / "assets" / "search.js", _search_js(config))
+        _write(target / "assets" / "markets.js", _markets_js(config))
         _write(
             target / "publication-state.json",
             json.dumps(_publication_state(session, config), ensure_ascii=False, sort_keys=True),
@@ -739,6 +747,52 @@ def _publication_state(session: Session, config: SiteConfig) -> dict:
     }
 
 
+def _markets_js(config: SiteConfig) -> str:
+    """Date line and market ticker; the quotes come from the site's own server."""
+    return f"""(() => {{
+  const basePath = {json.dumps(config.base_path)};
+  const today = document.getElementById("today");
+  if (today) {{
+    today.textContent = new Date().toLocaleDateString("tr-TR", {{
+      day: "numeric", month: "long", year: "numeric",
+    }});
+  }}
+  const ticker = document.getElementById("ticker");
+  if (!ticker) return;
+  const number = (value, digits) => value.toLocaleString("tr-TR", {{
+    minimumFractionDigits: digits, maximumFractionDigits: digits,
+  }});
+  const render = (data) => {{
+    ticker.replaceChildren(...data.items.map((item) => {{
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = item.label;
+      const value = document.createElement("b");
+      value.textContent = number(item.value, item.decimals);
+      const change = document.createElement("span");
+      const trend = item.change > 0 ? "up" : item.change < 0 ? "down" : "flat";
+      change.className = "change " + trend;
+      change.textContent = (trend === "up" ? "▲ " : trend === "down" ? "▼ " : "")
+        + "%" + number(Math.abs(item.change), 2);
+      li.append(name, value, change);
+      return li;
+    }}));
+    const at = new Date(data.updated_at).toLocaleTimeString("tr-TR", {{
+      hour: "2-digit", minute: "2-digit",
+    }});
+    ticker.title = "Kaynak: " + data.source + " · " + at;
+  }};
+  const load = () => fetch(basePath + "/assets/markets.json", {{ cache: "no-store" }})
+    .then((response) => (response.ok ? response.json() : null))
+    .then((data) => {{ if (data && data.items) render(data); }})
+    .catch(() => {{}});
+  load();
+  setInterval(load, 300000);
+}})();
+"""
+
+
 def _search_js(config: SiteConfig) -> str:
     base_path = json.dumps(config.base_path)
     return f"""
@@ -808,6 +862,35 @@ img { display: block; height: auto; max-width: 100%; }
   background: #fff;
   border-bottom: 1px solid var(--line);
 }
+.topbar {
+  background: var(--brand-dark);
+  color: #fff;
+  font-size: .78rem;
+}
+.topbar-inner {
+  align-items: center;
+  display: flex;
+  gap: 1rem;
+  margin: 0 auto;
+  max-width: calc(var(--content) + 8rem);
+  padding: .4rem 1.25rem;
+}
+.today { flex: none; opacity: .85; white-space: nowrap; }
+.ticker {
+  display: flex;
+  gap: .95rem;
+  list-style: none;
+  margin: 0 0 0 auto;
+  overflow-x: auto;
+  padding: 0;
+  scrollbar-width: none;
+}
+.ticker li { align-items: baseline; display: flex; flex: none; gap: .3rem; }
+.ticker .name { font-weight: 700; letter-spacing: .03em; opacity: .8; }
+.ticker .change { font-size: .72rem; font-weight: 700; }
+.ticker .up { color: #5fd38d; }
+.ticker .down { color: #ff7b7b; }
+.ticker .flat { color: #cfd8e3; }
 .masthead {
   align-items: end;
   display: flex;
@@ -1138,6 +1221,8 @@ footer.site a { font-size: .82rem; }
 }
 @media (max-width: 420px) {
   .preview-notice { text-align: left; }
+  .today { display: none; }
+  .ticker { margin-left: 0; }
   .lead-story h2 { font-size: 1.85rem; }
   .secondary-story .story-link,
   .news-card .story-link { grid-template-columns: 7.25rem minmax(0, 1fr); }

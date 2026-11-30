@@ -303,6 +303,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-11-30 | Newsroom öffentlich unter https://almanya24.de (Entscheidung: öffentlich und indexierbar; automatisch freigegebene Entwürfe mit KI-Hinweis): Caddy → Vorschau-Server :8765, Impressum/Datenschutz statisch, `/_inceleme` `/_durum` hinter Login, sahimi.app/almanya24-dev leitet um. Blaues ALMANYA24-Farbschema + SVG-Logo (`84f73a6`); Künye-Texte aus `.env`. |
 | 2026-11-30 | almanya24.de live: Strato-DynDNS (Cron alle 5 min, `~/almanya24-dns/`), Caddy-Block mit TLS, `www` leitet weiter; öffentliche Seiten mit relativen Links (auch weiter unter sahimi.app/almanya24/). Kanal-Links und Impressum-Hinweis auf almanya24.de umgestellt. |
 | 2026-11-30 | Kanal-Auftritt: Name ALMANYA24, Banner, Profilbild, Wasserzeichen (`assets/almanya24/channel/`, `bc716e4`), türkische Beschreibung, Links (Website, Impressum, Datenschutz), Kontakt-E-Mail. Impressum-Seite live (https://sahimi.app/almanya24/impressum/). |
 | 2026-11-30 | Studio-Upload Ende zu Ende getestet (privat, mit Untertiteln, 1:44 min; Testvideos gelöscht), Untertitel-Dialog repariert (`e20aa8c`). Dashboard-Schalter „YouTube" für die Sichtbarkeit neuer Uploads, Standard `unlisted` (`1cac60c`). M1 bis auf Kanal-Auftritt und API-Prüfung erledigt. |

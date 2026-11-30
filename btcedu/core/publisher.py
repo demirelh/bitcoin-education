@@ -12,6 +12,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from btcedu.config import Settings
+from btcedu.models.app_setting import get_setting, set_setting
 from btcedu.models.episode import Episode, EpisodeStatus, PipelineRun, RunStatus
 from btcedu.models.publish_job import PublishJob, PublishJobStatus
 from btcedu.models.review import ReviewStatus, ReviewTask
@@ -845,6 +846,7 @@ def generate_metadata_suggestion(
     from btcedu.services.youtube_service import resolve_youtube_target
 
     target = resolve_youtube_target(settings, yt_config)
+    target_privacy = _target_privacy(session, target)
     existing = load_persisted_metadata(episode_id, settings)
     if existing is not None:
         if existing.get("source") == "edited":
@@ -859,7 +861,7 @@ def generate_metadata_suggestion(
             ) or (
                 existing.get("publish_target") != target.name
                 or existing.get("channel_id") != target.expected_channel_id
-                or existing.get("privacy_status") != target.default_privacy
+                or existing.get("privacy_status") != target_privacy
             )
             if not is_stale:
                 return existing
@@ -877,7 +879,7 @@ def generate_metadata_suggestion(
         "category_id": str(yt_config.get("category_id", "22")),
         "publish_target": target.name,
         "channel_id": target.expected_channel_id,
-        "privacy_status": target.default_privacy,
+        "privacy_status": target_privacy,
         "default_language": yt_config.get("default_language", "tr"),
         "generated_at": _utcnow().isoformat(),
         "render_timeline_hash": _timeline_fingerprint(_load_render_timeline(episode_id, settings)),
@@ -1140,6 +1142,30 @@ def _build_youtube_metadata(
 # Main publish function
 # ---------------------------------------------------------------------------
 
+PRODUCTION_PRIVACY_KEY = "youtube_production_privacy"
+PRODUCTION_PRIVACY_CHOICES = ("unlisted", "public")
+
+
+def get_production_privacy(session: Session, default: str) -> str:
+    """Privacy chosen with the dashboard switch, else ``default``."""
+    value = get_setting(session, PRODUCTION_PRIVACY_KEY, "")
+    return value if value in PRODUCTION_PRIVACY_CHOICES else default
+
+
+def set_production_privacy(session: Session, privacy: str) -> str:
+    if privacy not in PRODUCTION_PRIVACY_CHOICES:
+        raise ValueError(f"privacy must be one of {PRODUCTION_PRIVACY_CHOICES}")
+    set_setting(session, PRODUCTION_PRIVACY_KEY, privacy)
+    return privacy
+
+
+def _target_privacy(session: Session, target) -> str:
+    # The switch governs the public channel only; test uploads keep their default.
+    if target.name != "production":
+        return target.default_privacy
+    return get_production_privacy(session, target.default_privacy)
+
+
 
 def publish_video(
     session: Session,
@@ -1253,7 +1279,7 @@ def publish_video(
             "expected 'approved'. Use --force to override."
         )
 
-    effective_privacy = privacy or target_config.default_privacy
+    effective_privacy = privacy or _target_privacy(session, target_config)
     _write_publish_request_artifact(
         episode,
         settings,

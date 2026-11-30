@@ -44,6 +44,14 @@
         </label>
         <span class="render-mode-label" id="render-mode-label">…</span>
       </div>
+      <div class="render-mode" id="youtube-privacy" title="Sichtbarkeit neuer YouTube-Uploads. Nicht gelistet: nur per Link abrufbar; Öffentlich: auf der Kanalseite, in Suche und Abos.">
+        <span class="render-mode-title">YouTube</span>
+        <label class="switch">
+          <input type="checkbox" id="youtube-privacy-toggle" onchange="setYoutubePrivacy(this.checked)">
+          <span class="switch-slider"></span>
+        </label>
+        <span class="render-mode-label" id="youtube-privacy-label">…</span>
+      </div>
       <div class="failover-mode" id="failover-mode" title="Zentrale Primary/Secondary-Steuerung.">
         <span class="failover-mode-title">Failover</span>
         <select id="failover-mode-select" onchange="setFailoverMode(this.value)">

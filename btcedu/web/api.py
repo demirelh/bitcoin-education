@@ -206,6 +206,48 @@ def set_render_mode_endpoint():
     return jsonify({"mode": mode})
 
 
+def _production_privacy_default(settings) -> str:
+    from btcedu.profiles import get_registry
+    from btcedu.services.youtube_service import resolve_youtube_target
+
+    profile = get_registry(settings).get(settings.default_content_profile)
+    youtube = (profile.youtube if profile else {}) or {}
+    return resolve_youtube_target(settings, youtube, "production").default_privacy
+
+
+@api_bp.route("/youtube-privacy", methods=["GET"])
+def get_youtube_privacy_endpoint():
+    """Visibility of new uploads to the production channel."""
+    from btcedu.core.publisher import get_production_privacy
+
+    settings = current_app.config["settings"]
+    default = _production_privacy_default(settings)
+    session = _get_session()
+    try:
+        privacy = get_production_privacy(session, default)
+    finally:
+        session.close()
+    return jsonify({"privacy": privacy, "default": default})
+
+
+@api_bp.route("/youtube-privacy", methods=["POST"])
+def set_youtube_privacy_endpoint():
+    """Switch new production uploads between unlisted and public."""
+    from btcedu.core.publisher import PRODUCTION_PRIVACY_CHOICES, set_production_privacy
+
+    payload = request.get_json(silent=True) or {}
+    privacy = str(payload.get("privacy", "")).strip()
+    if privacy not in PRODUCTION_PRIVACY_CHOICES:
+        return jsonify({"error": f"privacy must be one of {list(PRODUCTION_PRIVACY_CHOICES)}"}), 400
+
+    session = _get_session()
+    try:
+        set_production_privacy(session, privacy)
+    finally:
+        session.close()
+    return jsonify({"privacy": privacy})
+
+
 @api_bp.route("/failover/status", methods=["GET"])
 def get_failover_status_endpoint():
     """Proxy the external failover control-plane status into the dashboard."""

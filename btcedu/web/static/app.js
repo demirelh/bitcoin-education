@@ -4506,6 +4506,70 @@ async function setFailoverMode(mode) {
 }
 
 document.addEventListener("DOMContentLoaded", loadRenderMode);
+
+// Applies to uploads made after the switch; existing videos keep their visibility.
+function _applyYoutubePrivacyUI(privacy) {
+  const box = document.getElementById("youtube-privacy");
+  const input = document.getElementById("youtube-privacy-toggle");
+  const label = document.getElementById("youtube-privacy-label");
+  if (!box || !input || !label) return;
+  const isPublic = privacy === "public";
+  input.checked = isPublic;
+  label.textContent = isPublic ? "Öffentlich" : "Nicht gelistet";
+  box.classList.toggle("is-github", isPublic);
+  box.classList.toggle("is-local", !isPublic);
+}
+
+async function loadYoutubePrivacy() {
+  try {
+    const response = await fetch("api/youtube-privacy");
+    if (!response.ok) return;
+    const data = await response.json();
+    _applyYoutubePrivacyUI(data.privacy);
+  } catch (err) {
+    console.warn("Could not load YouTube privacy", err);
+  }
+}
+
+async function setYoutubePrivacy(makePublic) {
+  const input = document.getElementById("youtube-privacy-toggle");
+  const privacy = makePublic ? "public" : "unlisted";
+  if (
+    makePublic &&
+    !confirm("Neue Sendungen ab jetzt öffentlich auf YouTube veröffentlichen?")
+  ) {
+    if (input) input.checked = false;
+    return;
+  }
+  if (input) input.disabled = true;
+  try {
+    const response = await fetch("api/youtube-privacy", {
+      method: "POST",
+      headers: csrfHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ privacy }),
+    });
+    const data = await response.json();
+    if (!response.ok || data.error) {
+      _renderModeNotify(data.error || "Sichtbarkeit konnte nicht gesetzt werden", false);
+      await loadYoutubePrivacy();
+      return;
+    }
+    _applyYoutubePrivacyUI(data.privacy);
+    _renderModeNotify(
+      data.privacy === "public"
+        ? "Neue Sendungen werden öffentlich hochgeladen"
+        : "Neue Sendungen werden nicht gelistet hochgeladen",
+      true
+    );
+  } catch (err) {
+    _renderModeNotify("Sichtbarkeit konnte nicht gesetzt werden", false);
+    await loadYoutubePrivacy();
+  } finally {
+    if (input) input.disabled = false;
+  }
+}
+
+document.addEventListener("DOMContentLoaded", loadYoutubePrivacy);
 document.addEventListener("DOMContentLoaded", loadFailoverStatus);
 
 async function loadRoadmapActivity() {

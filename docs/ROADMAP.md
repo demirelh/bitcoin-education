@@ -281,9 +281,10 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 4. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
 5. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
    „Öffentlich" stellen.
-6. **Agent:** almanya24.de anbinden, sobald Strato die Domain freigeschaltet hat: DynDNS
-   einrichten (`~/almanya24-dns/strato-dyndns.sh` per cron), dann **Du:**
-   `sudo bash data/public/install-almanya24-domain.sh`; Kanal-Links umstellen.
+6. **Agent/Du:** Folge 30.11. liegt in Studio als Entwurf (automatischer Upload um 20:49
+   an einem Overlay vor „Weiter“ gescheitert, PublishJob `uploading`). Fix ist in einer
+   anderen Sitzung in Arbeit (uncommittete Änderungen am Studio-Uploader); danach Entwurf
+   fertigstellen oder löschen und neu hochladen.
 7. **Du:** HeyGen-Zugang für den Avatar-Pilot (M3).
 8. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
    (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook mit
@@ -302,6 +303,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-11-30 | almanya24.de live: Strato-DynDNS (Cron alle 5 min, `~/almanya24-dns/`), Caddy-Block mit TLS, `www` leitet weiter; öffentliche Seiten mit relativen Links (auch weiter unter sahimi.app/almanya24/). Kanal-Links und Impressum-Hinweis auf almanya24.de umgestellt. |
 | 2026-11-30 | Kanal-Auftritt: Name ALMANYA24, Banner, Profilbild, Wasserzeichen (`assets/almanya24/channel/`, `bc716e4`), türkische Beschreibung, Links (Website, Impressum, Datenschutz), Kontakt-E-Mail. Impressum-Seite live (https://sahimi.app/almanya24/impressum/). |
 | 2026-11-30 | Studio-Upload Ende zu Ende getestet (privat, mit Untertiteln, 1:44 min; Testvideos gelöscht), Untertitel-Dialog repariert (`e20aa8c`). Dashboard-Schalter „YouTube" für die Sichtbarkeit neuer Uploads, Standard `unlisted` (`1cac60c`). M1 bis auf Kanal-Auftritt und API-Prüfung erledigt. |
 | 2026-11-30 | Automatischer Upload über YouTube Studio (Browser auf dem Pi) statt API, bis das Kontingent kommt – Entscheidung des Betreibers, ToS-Risiko bewusst getragen. Profil: `auto_publish: true`, Ziel production, `nicht gelistet`, nur Folgen < 24 h. Folge 29.11. als hochgeladen eingetragen. Offen: einmalige Anmeldung `btcedu youtube-studio-login` auf dem Pi-Desktop. |

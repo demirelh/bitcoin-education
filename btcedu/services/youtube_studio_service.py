@@ -211,19 +211,17 @@ class YouTubeStudioService:
         if not subtitle_path or not Path(subtitle_path).exists():
             return
         try:
-            page.locator(
-                "ytcp-uploads-dialog #subtitles-button, ytcp-uploads-dialog ytcp-video-elements "
-                "ytcp-button"
-            ).first.click(timeout=15_000)
+            page.locator("ytcp-uploads-dialog #subtitles-button").click(timeout=15_000)
             page.locator(
                 '#choose-upload-file, ytcp-button:has-text("Datei hochladen"), '
                 'ytcp-button:has-text("Upload file")'
             ).first.click(timeout=15_000)
-            # The file-type dialog preselects "with timing"; its last button opens the picker.
+            # The file-type dialog preselects "with timing"; confirming opens the picker.
             with page.expect_file_chooser(timeout=15_000) as chooser:
-                page.locator("tp-yt-paper-dialog:visible ytcp-button").last.click()
+                page.locator("#confirm-button:visible").last.click()
             chooser.value.set_files(str(subtitle_path))
-            page.locator("#done-button:visible").last.click(timeout=60_000)
+            page.locator("#publish-button:visible").last.click(timeout=60_000)
+            page.locator("#publish-button:visible").last.wait_for(state="hidden", timeout=60_000)
             logger.info("Studio upload: subtitles added")
         except Exception as exc:  # the video itself does not depend on captions
             logger.warning("Studio upload: subtitles skipped (%s)", exc)

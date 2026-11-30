@@ -173,6 +173,7 @@ def _page(
     home = _site_path(config, "/")
     search = _site_path(config, "/arama/")
     stylesheet = _site_path(config, "/assets/site.css")
+    logo = _site_path(config, "/assets/logo.svg")
     imprint = _site_path(config, "/kunye/")
     privacy = _site_path(config, "/gizlilik/")
     navigation = "".join(
@@ -197,9 +198,12 @@ def _page(
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{_e(title)}</title>\n"
         f'<link rel="stylesheet" href={quoteattr(stylesheet)}>\n'
+        f'<link rel="icon" type="image/svg+xml" href={quoteattr(logo)}>\n'
         f"{head}</head>\n<body>\n"
         '<header class="site"><div class="masthead">'
-        f'<a class="brand" href={quoteattr(home)}>{_e(config.site_name)}</a>'
+        f'<a class="brand" href={quoteattr(home)}>'
+        f'<img src={quoteattr(logo)} alt="" width="56" height="56">'
+        f"<span>{_e(config.site_name)}</span></a>"
         f'<p>{_e(config.tagline)}</p></div>'
         f'<form class="search" action={quoteattr(search)} method="get">'
         '<input type="search" name="q" aria-label="Haber ara" placeholder="Haber ara">'
@@ -574,6 +578,7 @@ def build_site(
             ),
         )
         _write(target / "assets" / "site.css", _CSS)
+        _write(target / "assets" / "logo.svg", _LOGO_SVG)
 
         gone: list[str] = []
         for publication in withdrawn(session):
@@ -763,6 +768,19 @@ fetch(basePath + "/arama/index.json").then(response => {{
 """
 
 
+# Same mark as the YouTube channel (assets/almanya24/channel/logo.html).
+_LOGO_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<rect width="100" height="100" rx="14" fill="#004a84"/>
+<g fill="#fff" font-family="'Roboto Condensed','Arial Narrow',Arial,sans-serif" font-weight="700"
+ text-anchor="middle">
+<text x="50" y="33" font-size="17">ALMANYA</text>
+<text x="50" y="86" font-size="46">24</text>
+</g>
+<rect x="31" y="40" width="38" height="3" fill="#e30a17"/>
+</svg>
+"""
+
+
 _CSS = """:root {
   color-scheme: light;
   --ink: #161616;
@@ -770,8 +788,9 @@ _CSS = """:root {
   --line: #dedede;
   --paper: #fff;
   --soft: #f3f4f5;
-  --brand: #c9001f;
-  --brand-dark: #8f0016;
+  --brand: #004a84;
+  --brand-dark: #003563;
+  --accent: #e30a17;
   --content: 1180px;
 }
 * { box-sizing: border-box; }
@@ -798,13 +817,18 @@ img { display: block; height: auto; max-width: 100%; }
   padding: 1.45rem 1.25rem 1rem;
 }
 .brand {
+  align-items: center;
   color: var(--brand);
-  font-size: clamp(2rem, 5vw, 3.65rem);
-  font-weight: 950;
-  letter-spacing: -.065em;
+  display: flex;
+  font-family: "Roboto Condensed", "Arial Narrow", Arial, sans-serif;
+  font-size: clamp(2rem, 5vw, 3.4rem);
+  font-weight: 700;
+  gap: .6rem;
+  letter-spacing: -.01em;
   line-height: .9;
   text-decoration: none;
 }
+.brand img { border-radius: .35rem; flex: none; height: 3.5rem; width: 3.5rem; }
 .masthead p {
   color: var(--muted);
   font-size: .82rem;
@@ -825,7 +849,7 @@ img { display: block; height: auto; max-width: 100%; }
   width: min(22rem, 100%);
 }
 .search button {
-  background: var(--ink);
+  background: var(--brand);
   border: 0;
   color: #fff;
   cursor: pointer;
@@ -833,7 +857,8 @@ img { display: block; height: auto; max-width: 100%; }
   padding: .55rem 1rem;
 }
 .categories {
-  background: var(--ink);
+  background: var(--brand);
+  border-bottom: 3px solid var(--accent);
   display: flex;
   gap: 0;
   overflow-x: auto;
@@ -850,7 +875,7 @@ img { display: block; height: auto; max-width: 100%; }
   text-decoration: none;
   text-transform: uppercase;
 }
-.categories a:hover { background: var(--brand); }
+.categories a:hover { background: var(--brand-dark); }
 .dev-release {
   background: #fdecea;
   border: 2px solid #c0392b;
@@ -870,7 +895,7 @@ img { display: block; height: auto; max-width: 100%; }
 .dev-release ul { margin: 0; padding-left: 1.2rem; }
 .dev-release li { font-size: .88rem; }
 .dev-badge {
-  background: #c0392b;
+  background: var(--accent);
   color: #fff;
   display: inline-block;
   font-size: .68rem;
@@ -941,7 +966,7 @@ main {
   align-items: end;
   aspect-ratio: 16 / 9;
   background:
-    linear-gradient(135deg, rgb(201 0 31 / 92%), rgb(80 0 13 / 94%)),
+    linear-gradient(135deg, rgb(0 74 132 / 92%), rgb(0 35 70 / 94%)),
     repeating-linear-gradient(45deg, #fff2 0 1px, transparent 1px 18px);
   color: #fff;
   display: flex;
@@ -1053,7 +1078,7 @@ figcaption {
 }
 .credit { display: block; font-size: .7rem; }
 .correction {
-  background: #fff1f2;
+  background: #eef4fa;
   border-left: 4px solid var(--brand);
   padding: .75rem 1rem;
 }
@@ -1116,5 +1141,14 @@ footer.site a { font-size: .82rem; }
   .lead-story h2 { font-size: 1.85rem; }
   .secondary-story .story-link,
   .news-card .story-link { grid-template-columns: 7.25rem minmax(0, 1fr); }
+}
+/* The story-copy paragraph rules would otherwise grey out and resize the badge. */
+.story-copy > p.dev-badge,
+.secondary-story .story-copy > p.dev-badge,
+.news-card .story-copy > p.dev-badge {
+  color: #fff;
+  font-size: .68rem;
+  line-height: 1.55;
+  margin: 0 0 .35rem;
 }
 """

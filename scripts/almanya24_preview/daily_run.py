@@ -64,12 +64,12 @@ USD_METERED = PROVIDER in {"anthropic", "openai"}
 PRODUCTION_OUTPUTS = Path("/home/pi/AI-Startup-Lab/bitcoin-education/data/outputs")
 PRODUCTION_ENV = Path("/home/pi/AI-Startup-Lab/bitcoin-education/.env")
 
-BASE_URL = "https://sahimi.app/almanya24-dev"
+BASE_URL = "https://almanya24.de"
 OPERATOR = "almanya24-daily:not-user-editorial-approval"
 
 PREVIEW_NOTICE = (
-    "Korumalı geliştirme önizlemesi · İçerikler otomatik olarak geliştirme için "
-    "yayına alınmıştır, insan yayın onayı almamıştır."
+    "Bu sitedeki haberler yapay zekâ desteğiyle otomatik olarak hazırlanır ve "
+    "yayından önce editör onayından geçmez. Hata bildirimi için Künye sayfasına bakın."
 )
 
 
@@ -88,6 +88,13 @@ def _dev_auto_release_enabled() -> bool:
     }
 
 
+def _operator_text(name: str, fallback: str) -> str:
+    # The imprint names a person and an address, so it lives in .env, not in this public repo.
+    if not PRODUCTION_ENV.exists():
+        return fallback
+    return getattr(Settings(_env_file=PRODUCTION_ENV), name) or fallback
+
+
 def settings_factory(paths: DailyPaths) -> Settings:
     """Development settings: production credentials, development storage.
 
@@ -103,9 +110,15 @@ def settings_factory(paths: DailyPaths) -> Settings:
         newsroom_site_dir=str(paths.site),
         newsroom_site_name="ALMANYA24",
         newsroom_site_base_url=BASE_URL,
-        newsroom_site_imprint="Korumalı geliştirme önizlemesi.",
-        newsroom_site_privacy="İzleme, çerez veya harici betik içermez.",
-        newsroom_site_contact="Geliştirme önizlemesi; kamusal yayın değildir.",
+        newsroom_site_imprint=_operator_text(
+            "newsroom_site_imprint", f"Yasal künye (Impressum): {BASE_URL}/impressum/"
+        ),
+        newsroom_site_privacy=_operator_text(
+            "newsroom_site_privacy",
+            "Bu site çerez, izleme veya harici betik kullanmaz. "
+            f"Ayrıntılar: {BASE_URL}/datenschutz/",
+        ),
+        newsroom_site_contact=_operator_text("newsroom_site_contact", ""),
         newsroom_site_usage_rights=(
             "Metin ve görseller yalnızca kaynak ve lisans bilgileriyle kullanılabilir."
         ),

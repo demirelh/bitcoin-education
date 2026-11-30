@@ -1090,6 +1090,14 @@ def _build_youtube_metadata(
     else:
         hashtags_str = "#Bitcoin #Kripto #Türkçe #Eğitim #Blockchain"
 
+    if _yt_config.get("synthetic_media", False):
+        if description_parts:
+            description_parts.append("")
+        description_parts.append(
+            "Bu video yapay zekâ desteğiyle üretilmiştir (çeviri, seslendirme, grafikler).\n"
+            "This video was produced with AI assistance (translation, voice, graphics)."
+        )
+
     # Description attribution is independent of visible branding. The news
     # profile keeps the source off-screen while crediting it in metadata.
     if _profile_domain == "news" and _yt_config.get("source_attribution", True):
@@ -1332,6 +1340,7 @@ def publish_video(
             privacy_status=effective_privacy,
             thumbnail_path=thumbnail_path,
             subtitle_path=subtitle_path,
+            contains_synthetic_media=bool(_yt_config.get("synthetic_media", False)),
         )
 
         if is_dry_run:

@@ -47,6 +47,8 @@ class YouTubeUploadRequest:
     privacy_status: str = "unlisted"
     thumbnail_path: Path | None = None
     subtitle_path: Path | None = None
+    # YouTube's "altered or synthetic content" disclosure (status.containsSyntheticMedia).
+    contains_synthetic_media: bool = False
 
 
 @dataclass(frozen=True)
@@ -428,6 +430,7 @@ class YouTubeDataAPIService:
             },
             "status": {
                 "privacyStatus": req.privacy_status,
+                "containsSyntheticMedia": req.contains_synthetic_media,
             },
         }
 

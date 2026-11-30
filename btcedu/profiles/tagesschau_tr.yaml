@@ -443,6 +443,8 @@ youtube:
   # Attribution belongs in the YouTube description/provenance, never in the
   # rendered picture; branding.visible_source_attribution controls the latter.
   source_attribution: true
+  # AI-produced (translation, voice, graphics): label it on YouTube and in the description.
+  synthetic_media: true
   tags: [haberler, almanya, türkçe, almanya24]
 review_gates: {}
 prompt_namespace: tagesschau_tr

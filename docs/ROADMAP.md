@@ -150,7 +150,7 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 - [ ] **Du:** Google-Cloud-Projekt, YouTube Data API v3, OAuth-Zustimmungsbildschirm. Im Status „Testing" laufen Freigaben nach 7 Tagen ab – für den Dauerbetrieb auf „In production" stellen
 - [ ] **Du:** `btcedu youtube-auth --target production` ausführen; Kanal-ID in `.env` eintragen
 - [ ] **Du:** YouTube-API-Prüfung („Audit and Quota Extension") beantragen. Uploads über die API aus ungeprüften Projekten bleiben sonst privat
-- [ ] **Agent:** Upload kennzeichnet KI-Inhalte (`status.containsSyntheticMedia`) und schreibt den KI-Hinweis in die Beschreibung
+- [x] **Agent:** Upload kennzeichnet KI-Inhalte (`status.containsSyntheticMedia`) und schreibt den KI-Hinweis in die Beschreibung
 - [ ] **Agent + Du:** Eine Folge mit `btcedu publish --episode-id … --target production --privacy unlisted` hochladen und prüfen
 - [ ] **Du:** Danach `auto_publish: true` und Ziel `production` freigeben (zunächst `unlisted`, nach einer Woche `public`)
 
@@ -276,8 +276,8 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    `git push`, `./run.sh` im Produktions-Checkout. Erst danach starten neue
    Koordinator-Läufe mit den freigegebenen Rechten; die laufende Sitzung hat sie
    noch nicht. Beim nächsten Remote-Render prüfen, ob der Lauf gefunden wird.
-5. **Agent:** KI-Kennzeichnung beim Upload umsetzen (M1).
-6. **Agent:** TTS-Parallelisierung (`1150e69`) nach 23:30 ausrollen und den
+5. **Du:** öffentliche Seiten freischalten (Caddy, Befehle vom 13.11.) und den YouTube-Prüfantrag mit Screencast abschicken – Kontingent steht weiter auf 0 (geprüft 30.11.).
+6. **Agent:** TTS-Parallelisierung (`1150e69`) ist ausgerollt (30.11.); heute Abend den
    ersten Lauf messen (Laufzeit, Spitzenspeicher). Notschalter bei Problemen:
    `TTS_PARALLEL_TAKES=1` in `.env`.
 7. **Du:** Stotterprüfung billiger machen ja/nein (nötig für TTS < 10 min).
@@ -299,6 +299,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-11-30 | Stand geprüft: Pipeline 13.–29.11. ohne Fehlschlag, 2,75–4,24 USD/Folge, fertig 21:25–22:03 Uhr; YouTube-Kontingent weiter 0, öffentliche Seiten noch 401. Ausgerollt: TTS-Parallelisierung (M4), KI-Kennzeichnung beim Upload (`containsSyntheticMedia` + Hinweis in der Beschreibung), Koordinator mit festem Modell. Hängender Koordinator-Lauf vom 22.11. geschlossen. |
 | 2026-11-22 | M4 TTS parallelisiert (`1150e69`): Messung der letzten 10 Folgen Median ≈ 26 min (3–42 min), davon ≈ 86 % Stotterprüfung (faster-whisper `small`, CPU), ≈ 8 % ffmpeg, nur ≈ 4 % ElevenLabs-Wartezeit. Jetzt 4 Teile parallel inkl. aller Prüfungen, max. 2 ElevenLabs-Anfragen, Ausgabe byte-identisch, Budget threadsicher, Notschalter `TTS_PARALLEL_TAKES=1`. Hochrechnung ≈ 16–17 min, Ziel < 10 min nicht erreicht (Haken bleibt offen). 177 Tests grün, `ruff` sauber, QA freigegeben mit Auflage: nicht im Sendefenster ausrollen, ersten Lauf überwachen. Übrige M4-Punkte blockiert: Avatar (E2), Textmodelle (E3), Hörprobe (kein Budget). |
 | 2026-11-13 | Google Cloud „ana-haber“ geprüft: YouTube Data API v3 aktiv, OAuth-App „In Produktion“/extern, Desktop-Client vorhanden, Token auf dem Pi erneuerbar. **Blocker:** Kontingent „Queries per day“ = 0 → jeder API-Aufruf scheitert mit `quotaExceeded`; erhöhbar nur über das YouTube-API-Prüfformular (Betreiber). |
 | 2026-11-12 | Ursache behoben, warum ein abgehakter Punkt im Dashboard offen aussah: Der Koordinator committet in den Worktree auf Zweig `roadmap`, das Dashboard las `docs/ROADMAP.md` aus dem Produktions-Checkout auf `main`, und abgeglichen wurde nur die Richtung main → Worktree (`ensure_worktree`). Zwei Änderungen: (1) `/api/roadmap` zeigt den **committeten** Stand des Zweigs (`git show roadmap:docs/ROADMAP.md`), solange dieser voraus ist, meldet `source`/`pending_commits` und blendet auf der Seite einen Hinweis ein — auch wenn nur ein Rollout aussteht; ein Zweig hinter `main` oder ein unfertiger Zwischenstand verdrängt den Checkout nie. (2) Der Abschluss-Hook übernimmt `roadmap` nach jedem erfolgreichen Lauf automatisch per `--ff-only`, aber nur bei **reinen** `docs/`-Änderungen (`git diff --raw --no-renames`: keine Umbenennung aus `btcedu/`, keine Symlinks, keine Submodule) und nur bei sauberen Arbeitsbäumen; Code bleibt an `./run.sh` gebunden und wird als ausstehender Rollout vermerkt. 30 Tests grün (`test_roadmap_agent.py`, `test_roadmap_routes.py`, `test_deploy_window.py`) plus 181 angrenzende, `ruff check` sauber, QA-Prüfung in zweiter Runde freigegeben. |

@@ -1,0 +1,9 @@
+@font-face { font-family: RC; src: url("file:///usr/share/fonts/truetype/roboto/unhinted/RobotoCondensed-Bold.ttf"); font-weight: 700; }
+@font-face { font-family: RC; src: url("file:///usr/share/fonts/truetype/roboto/unhinted/RobotoCondensed-Regular.ttf"); font-weight: 400; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: RC, sans-serif; color: #fff; overflow: hidden;
+       background: radial-gradient(ellipse at 50% 40%, #0a5ea3 0%, #004a84 55%, #003563 100%); }
+.mark { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: .86; }
+.word { font-weight: 700; letter-spacing: .02em; }
+.num { font-weight: 700; }
+.bar { background: #e30a17; }

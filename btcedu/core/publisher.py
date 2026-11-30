@@ -1101,9 +1101,10 @@ def _build_youtube_metadata(
     # Description attribution is independent of visible branding. The news
     # profile keeps the source off-screen while crediting it in metadata.
     if _profile_domain == "news" and _yt_config.get("source_attribution", True):
+        brand = show_name or "ALMANYA24"
         attribution = (
-            "Kaynak: ARD tagesschau — Türkçe çeviri btcedu tarafından hazırlanmıştır.\n"
-            "Source: ARD tagesschau — Turkish translation by btcedu."
+            f"Kaynak: ARD tagesschau — Türkçe çeviri {brand} tarafından hazırlanmıştır.\n"
+            f"Source: ARD tagesschau — Turkish translation by {brand}."
         )
         if description_parts:
             description_parts.append("")

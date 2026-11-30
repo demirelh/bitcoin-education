@@ -35,6 +35,19 @@ _PERCENT = re.compile(r"\d+\s*%")
 _VISIBILITY = {"private": "PRIVATE", "unlisted": "UNLISTED", "public": "PUBLIC"}
 
 
+def _desktop_user_agent(chromium_path: str) -> str:
+    """The agent this Chromium sends when it runs with a window (Pi builds report CrOS)."""
+    import subprocess
+
+    out = subprocess.run([chromium_path, "--version"], capture_output=True, text=True).stdout
+    match = re.search(r"(\d+)\.", out)
+    major = match.group(1) if match else "149"
+    return (
+        "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) "
+        f"Chrome/{major}.0.0.0 Safari/537.36"
+    )
+
+
 class YouTubeStudioService:
     """``YouTubeService`` implementation that uploads through Studio's web UI."""
 
@@ -60,7 +73,10 @@ class YouTubeStudioService:
             str(self.profile_dir),
             executable_path=self.chromium_path,
             headless=self.headless,
-            args=["--password-store=basic"],
+            args=["--password-store=basic", "--disable-blink-features=AutomationControlled"],
+            # The sign-in happened in the normal browser; a "HeadlessChrome" agent on the
+            # same session invites Google's re-verification.
+            user_agent=_desktop_user_agent(self.chromium_path) if self.headless else None,
             viewport={"width": 1400, "height": 1000},
         )
 

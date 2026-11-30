@@ -147,12 +147,14 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 ### M1 – Erste Veröffentlichung (größter Hebel)
 
 - [ ] **Du:** YouTube-Kanal als Brand-Konto anlegen (Name, Logo, Banner, Beschreibung, Impressum-Link) – Runbook `docs/runbooks/youtube-test-environment.md`
-- [ ] **Du:** Google-Cloud-Projekt, YouTube Data API v3, OAuth-Zustimmungsbildschirm. Im Status „Testing" laufen Freigaben nach 7 Tagen ab – für den Dauerbetrieb auf „In production" stellen
-- [ ] **Du:** `btcedu youtube-auth --target production` ausführen; Kanal-ID in `.env` eintragen
+- [x] **Du:** Google-Cloud-Projekt, YouTube Data API v3, OAuth-Zustimmungsbildschirm. Im Status „Testing" laufen Freigaben nach 7 Tagen ab – für den Dauerbetrieb auf „In production" stellen
+- [x] **Du:** `btcedu youtube-auth --target production` ausführen; Kanal-ID in `.env` eintragen
 - [ ] **Du:** YouTube-API-Prüfung („Audit and Quota Extension") beantragen. Uploads über die API aus ungeprüften Projekten bleiben sonst privat
 - [x] **Agent:** Upload kennzeichnet KI-Inhalte (`status.containsSyntheticMedia`) und schreibt den KI-Hinweis in die Beschreibung
-- [ ] **Agent + Du:** Eine Folge mit `btcedu publish --episode-id … --target production --privacy unlisted` hochladen und prüfen
-- [ ] **Du:** Danach `auto_publish: true` und Ziel `production` freigeben (zunächst `unlisted`, nach einer Woche `public`)
+- [x] **Agent + Du:** Eine Folge mit `btcedu publish --episode-id … --target production --privacy unlisted` hochladen und prüfen
+- [x] **Du:** Danach `auto_publish: true` und Ziel `production` freigeben (zunächst `unlisted`, nach einer Woche `public`)
+- [x] **Agent:** Upload über YouTube Studio im Browser (`upload_method: studio`), solange das
+  API-Kontingent 0 ist; Sichtbarkeit neuer Uploads per Dashboard-Schalter „YouTube"
 
 ### M2 – Rechtliche und strategische Absicherung
 
@@ -264,28 +266,26 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 | E2 | Avatar-Option A, B oder C? | **Entschieden 30.11.: A als Pilot, B als Ziel** |
 | E3 | Textmodelle im Produktionspfad: Copilot CLI oder direkte API? | **Entschieden 30.11.: Copilot CLI bleibt** |
 | E4 | Domain und Markenname der Website | – |
-| E5 | Ab wann `public` statt `unlisted`? | nach 7 fehlerfreien Tagen und erteilter API-Prüfung |
+| E5 | Ab wann `public` statt `unlisted`? | nach 7 fehlerfreien Tagen und erteilter API-Prüfung; umschalten mit dem Dashboard-Schalter „YouTube" |
 
 ## Nächste Schritte
 
-1. **Du:** YouTube-Kanal, Google-Cloud-Projekt und OAuth einrichten (M1).
-2. **Du:** Entscheidungen E1–E3 treffen.
-3. **Du:** einmalig `sudo -n systemctl is-active btcedu-web; echo $?` ausführen.
-   Kommt nicht `0`, greift die NOPASSWD-Regel nicht und mein Deploy bricht beim
-   Dienstneustart ab (statt auf eine Passwortabfrage zu warten).
-4. **Du:** diesen einen Rollout noch selbst anstoßen – `git merge --ff-only roadmap`,
-   `git push`, `./run.sh` im Produktions-Checkout. Erst danach starten neue
-   Koordinator-Läufe mit den freigegebenen Rechten; die laufende Sitzung hat sie
-   noch nicht. Beim nächsten Remote-Render prüfen, ob der Lauf gefunden wird.
-5. **Du:** öffentliche Seiten freischalten (Caddy, Befehle vom 13.11.) und den YouTube-Prüfantrag mit Screencast abschicken – Kontingent steht weiter auf 0 (geprüft 30.11.).
-6. **Agent:** TTS-Parallelisierung (`1150e69`) ist ausgerollt (30.11.); heute Abend den
-   ersten Lauf messen (Laufzeit, Spitzenspeicher). Notschalter bei Problemen:
-   `TTS_PARALLEL_TAKES=1` in `.env`.
-7. **Agent:** Stotterprüfung auf Satzanfänge beschränken (entschieden 30.11.), nach dem Messlauf der Parallelisierung.
+1. **Agent:** 01.12. prüfen, ob die Folge vom 30.11. automatisch über YouTube Studio
+   hochgeladen wurde (`publish_jobs`, Kanal), und den ersten Lauf der
+   TTS-Parallelisierung messen (Laufzeit, Spitzenspeicher; Notschalter
+   `TTS_PARALLEL_TAKES=1`).
+2. **Agent:** Stotterprüfung auf Satzanfänge beschränken (entschieden 30.11.), nach dem
+   Messlauf.
+3. **Du:** YouTube-Prüfantrag („Audit and Quota Extension") abschicken; danach
+   `upload_method: api` setzen.
+4. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
+5. **Du:** Kanal-Auftritt vervollständigen (Logo, Banner, Beschreibung, Impressum-Link).
+6. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
+   „Öffentlich" stellen.
+7. **Du:** HeyGen-Zugang für den Avatar-Pilot (M3) und Domain für die Website (E4).
 8. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
-   (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook im
-   Produktions-Checkout einrichten, der nur Commits mit maschinenlesbarer
-   QA-Freigabe durchlässt. Beides vor dem ersten regelmäßigen Autopilot-Rollout.
+   (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook mit
+   QA-Freigabe einrichten.
 
 ## Einordnung älterer Pläne
 
@@ -300,6 +300,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-11-30 | Studio-Upload Ende zu Ende getestet (privat, mit Untertiteln, 1:44 min; Testvideos gelöscht), Untertitel-Dialog repariert (`e20aa8c`). Dashboard-Schalter „YouTube" für die Sichtbarkeit neuer Uploads, Standard `unlisted` (`1cac60c`). M1 bis auf Kanal-Auftritt und API-Prüfung erledigt. |
 | 2026-11-30 | Automatischer Upload über YouTube Studio (Browser auf dem Pi) statt API, bis das Kontingent kommt – Entscheidung des Betreibers, ToS-Risiko bewusst getragen. Profil: `auto_publish: true`, Ziel production, `nicht gelistet`, nur Folgen < 24 h. Folge 29.11. als hochgeladen eingetragen. Offen: einmalige Anmeldung `btcedu youtube-studio-login` auf dem Pi-Desktop. |
 | 2026-11-30 | Erstes Video auf dem Kanal: Folge 29.11. von Hand über YouTube Studio hochgeladen, **nicht gelistet** (https://youtu.be/ggl-skCh9xs), mit Kapiteln, türkischen Untertiteln und KI-Kennzeichnung. API-Uploads warten weiter auf die Kontingent-Prüfung. Öffentliche Seiten unter https://sahimi.app/almanya24/ live. |
 | 2026-11-30 | Entscheidungen: E1 bei der Übersetzung bleiben, E2 Avatar A als Pilot/B als Ziel, E3 Copilot CLI bleibt, Stotterprüfung nur Satzanfänge. Für den YouTube-Antrag: eigenständiges Upload-Skript `scripts/youtube_upload.py` (öffentlich), Installationsskript für die öffentlichen Seiten (`data/public/install-public-pages.sh`, braucht sudo). |

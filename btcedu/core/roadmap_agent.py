@@ -146,10 +146,33 @@ def _session_exists(name: str) -> bool:
     return subprocess.run(probe, capture_output=True, check=False).returncode == 0
 
 
+def _session_in_use(session_id: str) -> bool:
+    """Is a Copilot process still working on this conversation?
+
+    Catches runs whose tmux server is invisible to the caller, e.g. one started
+    from a service with a private /tmp. Resuming the session there would fail
+    with SessionInUseError, so such a run must count as active.
+    """
+    needle = f"--session-id\0{session_id}\0".encode()
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            if needle in (proc / "cmdline").read_bytes():
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def _active_run(state: dict) -> dict | None:
     for run in reversed(state["runs"]):
+        if run.get("finished_at") is not None:
+            continue
         # Runs started before per-run sessions used the bare prefix as their session name.
-        if run.get("finished_at") is None and _session_exists(run.get("tmux", SESSION_PREFIX)):
+        if _session_exists(run.get("tmux", SESSION_PREFIX)):
+            return run
+        if state.get("session_id") and _session_in_use(state["session_id"]):
             return run
     return None
 
@@ -314,6 +337,7 @@ def _launch(settings, state: dict, message: str, operator: str, autopilot: bool,
 
     copilot_cmd = [copilot, "--agent", AGENT_NAME, "--session-id", state["session_id"]]
     copilot_cmd += ["--allow-all-tools", "--no-ask-user", "--add-dir", str(directory)]
+    copilot_cmd += ["--model", getattr(settings, "roadmap_chat_model", "claude-opus-5.5")]
     # Tests need the production checkout's .venv; the agent only reads there.
     copilot_cmd += ["--add-dir", str(REPOSITORY)]
     # --add-dir alone is not enough for the checkout's virtualenv: .venv/bin/python

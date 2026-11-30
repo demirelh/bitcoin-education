@@ -96,6 +96,10 @@ class Settings(BaseSettings):
     # 'Model "..." from --model flag is not available'. Keep this on a current
     # id and verify a new value with `copilot --model <id> -p ok` before use.
     copilot_cli_model: str = "claude-sonnet-5.5"  # e.g. "claude-sonnet-5.5", "gpt-6.1-sol"
+    # Model of the roadmap coordinator (WhatsApp/dashboard chat). Passed with
+    # --model on every run: a resumed session otherwise keeps the model it was
+    # started with, even after that id is retired.
+    roadmap_chat_model: str = "claude-opus-5.5"
     copilot_cli_binary: str = "copilot"
     copilot_cli_timeout: int = 900  # seconds per call
 

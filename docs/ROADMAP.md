@@ -192,7 +192,7 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 
 ### M6 – Website live
 
-- [ ] **Du:** Domain festlegen (E4)
+- [x] **Du:** Domain festlegen (E4) – almanya24.de
 - [ ] **Agent:** Newsroom vom Vorschau- in den Produktionsbetrieb (eigene DB, `btcedu site build/publish/switch`), noindex entfernen
 - [ ] **Agent + Du:** Impressum (verantwortliche Person für journalistische Inhalte), Datenschutz, Korrekturhinweise
 - [ ] **Agent:** Sitemap, strukturierte Daten `NewsArticle`, Verlinkung Video ↔ Artikel
@@ -265,7 +265,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 | E1 | Bleibt die Sendung eine Übersetzung der tagesschau oder wird sie aus eigenen, belegten Newsroom-Texten erzeugt? | **Entschieden 30.11.: bei der Übersetzung bleiben** (Risiko bewusst getragen; Rechtsberatung vor Monetarisierung bleibt empfohlen) |
 | E2 | Avatar-Option A, B oder C? | **Entschieden 30.11.: A als Pilot, B als Ziel** |
 | E3 | Textmodelle im Produktionspfad: Copilot CLI oder direkte API? | **Entschieden 30.11.: Copilot CLI bleibt** |
-| E4 | Domain und Markenname der Website | – |
+| E4 | Domain und Markenname der Website | **Entschieden 30.11.: almanya24.de** (bei Strato; .org/.info/.online ebenfalls registriert) |
 | E5 | Ab wann `public` statt `unlisted`? | nach 7 fehlerfreien Tagen und erteilter API-Prüfung; umschalten mit dem Dashboard-Schalter „YouTube" |
 
 ## Nächste Schritte
@@ -281,8 +281,11 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 4. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
 5. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
    „Öffentlich" stellen.
-6. **Du:** HeyGen-Zugang für den Avatar-Pilot (M3) und Domain für die Website (E4).
-7. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
+6. **Agent:** almanya24.de anbinden, sobald Strato die Domain freigeschaltet hat: DynDNS
+   einrichten (`~/almanya24-dns/strato-dyndns.sh` per cron), dann **Du:**
+   `sudo bash data/public/install-almanya24-domain.sh`; Kanal-Links umstellen.
+7. **Du:** HeyGen-Zugang für den Avatar-Pilot (M3).
+8. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
    (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook mit
    QA-Freigabe einrichten.
 

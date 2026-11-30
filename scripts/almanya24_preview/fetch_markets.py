@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,54 +34,73 @@ TRUNCGIL_ITEMS = (
 )
 
 
-def _get(url: str) -> dict:
+def _get(url: str, attempts: int = 3) -> dict:
+    # Truncgil drops a connection now and then; one dropped request must not cost a cycle.
     request = urllib.request.Request(url, headers={"User-Agent": "almanya24-ticker/1.0"})
-    with urllib.request.urlopen(request, timeout=20) as response:
-        return json.load(response)
+    for attempt in range(1, attempts + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                return json.load(response)
+        except Exception:
+            if attempt == attempts:
+                raise
+            time.sleep(3 * attempt)
+    raise AssertionError("unreachable")
 
 
-def collect() -> dict:
-    items = []
-    rates = _get(TRUNCGIL)
-    for label, key, decimals in TRUNCGIL_ITEMS:
-        entry = rates.get(key) or {}
-        value = float(entry.get("Selling") or 0)
-        if value > 0:
-            items.append(
-                {
+def collect(previous: dict | None = None) -> dict:
+    fresh: dict[str, dict] = {}
+    try:
+        rates = _get(TRUNCGIL)
+        for label, key, decimals in TRUNCGIL_ITEMS:
+            entry = rates.get(key) or {}
+            value = float(entry.get("Selling") or 0)
+            if value > 0:
+                fresh[label] = {
                     "label": label,
                     "value": value,
                     "change": float(entry.get("Change") or 0),
                     "decimals": decimals,
                 }
-            )
+    except Exception as exc:  # noqa: BLE001 - Bitcoin is still worth updating
+        print(f"{_now()} truncgil failed: {exc}", file=sys.stderr)
     try:
         btc = _get(BINANCE)
-        items.append(
-            {
-                "label": "BITCOIN",
-                "value": float(btc["lastPrice"]),
-                "change": round(float(btc["priceChangePercent"]), 2),
-                "decimals": 0,
-            }
-        )
+        fresh["BITCOIN"] = {
+            "label": "BITCOIN",
+            "value": float(btc["lastPrice"]),
+            "change": round(float(btc["priceChangePercent"]), 2),
+            "decimals": 0,
+        }
     except Exception as exc:  # noqa: BLE001 - the other quotes are still worth showing
-        print(f"bitcoin skipped: {exc}", file=sys.stderr)
-    if not items:
-        raise RuntimeError("no quotes")
+        print(f"{_now()} binance failed: {exc}", file=sys.stderr)
+    if not fresh:
+        raise RuntimeError("no source answered")
+    # A source that failed this round keeps its last known quote rather than vanishing.
+    old = {item["label"]: item for item in (previous or {}).get("items", [])}
+    order = [label for label, _key, _decimals in TRUNCGIL_ITEMS] + ["BITCOIN"]
+    items = [fresh.get(label) or old[label] for label in order if label in fresh or label in old]
     return {
-        "updated_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "updated_at": _now(),
         "source": "Truncgil Finans, Binance",
         "items": items,
     }
 
 
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
 def main() -> int:
     target = data_root() / "markets.json"
     try:
-        payload = collect()
+        previous = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous = None
+    try:
+        payload = collect(previous)
     except Exception as exc:  # noqa: BLE001
-        print(f"markets not updated: {exc}", file=sys.stderr)
+        print(f"{_now()} markets not updated: {exc}", file=sys.stderr)
         return 1
     fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".markets-", suffix=".json")
     with os.fdopen(fd, "w", encoding="utf-8") as handle:

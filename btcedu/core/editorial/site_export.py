@@ -204,14 +204,13 @@ def _page(
         f"{head}</head>\n<body>\n"
         '<header class="site">'
         '<div class="topbar"><div class="topbar-inner">'
-        '<span class="today" id="today"></span>'
         '<ul class="ticker" id="ticker" aria-label="Piyasalar"></ul>'
         "</div></div>"
         '<div class="masthead">'
         f'<a class="brand" href={quoteattr(home)}>'
         f'<img src={quoteattr(logo)} alt="" width="56" height="56">'
         f"<span>{_e(config.site_name)}</span></a>"
-        f'<p>{_e(config.tagline)}</p></div>'
+        f'<p><span class="today" id="today"></span>{_e(config.tagline)}</p></div>'
         f'<form class="search" action={quoteattr(search)} method="get">'
         '<input type="search" name="q" aria-label="Haber ara" placeholder="Haber ara">'
         '<button type="submit">Ara</button></form>'
@@ -769,13 +768,20 @@ def _markets_js(config: SiteConfig) -> str:
       name.className = "name";
       name.textContent = item.label;
       const value = document.createElement("b");
-      value.textContent = number(item.value, item.decimals);
+      value.textContent = number(item.value, item.decimals) + (item.unit ? " " + item.unit : "");
+      const parts = [name, value];
+      if (item.eur) {{
+        const eur = document.createElement("span");
+        eur.className = "eur";
+        eur.textContent = "(" + number(item.eur, 2) + " €)";
+        parts.push(eur);
+      }}
       const change = document.createElement("span");
       const trend = item.change > 0 ? "up" : item.change < 0 ? "down" : "flat";
       change.className = "change " + trend;
       change.textContent = (trend === "up" ? "▲ " : trend === "down" ? "▼ " : "")
         + "%" + number(Math.abs(item.change), 2);
-      li.append(name, value, change);
+      li.append(...parts, change);
       return li;
     }}));
     const at = new Date(data.updated_at).toLocaleTimeString("tr-TR", {{
@@ -865,20 +871,20 @@ img { display: block; height: auto; max-width: 100%; }
 .topbar {
   background: var(--brand-dark);
   color: #fff;
-  font-size: .78rem;
+  font-size: .74rem;
 }
 .topbar-inner {
   align-items: center;
   display: flex;
   gap: 1rem;
   margin: 0 auto;
-  max-width: calc(var(--content) + 8rem);
+  justify-content: center;
   padding: .4rem 1.25rem;
 }
-.today { flex: none; opacity: .85; white-space: nowrap; }
+.today { color: var(--brand); display: block; font-weight: 700; }
 .ticker {
   display: flex;
-  gap: .95rem;
+  gap: .8rem;
   list-style: none;
   margin: 0 0 0 auto;
   overflow-x: auto;
@@ -888,6 +894,7 @@ img { display: block; height: auto; max-width: 100%; }
 .ticker li { align-items: baseline; display: flex; flex: none; gap: .3rem; }
 .ticker .name { font-weight: 700; letter-spacing: .03em; opacity: .8; }
 .ticker .change { font-size: .72rem; font-weight: 700; }
+.ticker .eur { font-size: .72rem; opacity: .75; }
 .ticker .up { color: #5fd38d; }
 .ticker .down { color: #ff7b7b; }
 .ticker .flat { color: #cfd8e3; }
@@ -1221,7 +1228,6 @@ footer.site a { font-size: .82rem; }
 }
 @media (max-width: 420px) {
   .preview-notice { text-align: left; }
-  .today { display: none; }
   .ticker { margin-left: 0; }
   .lead-story h2 { font-size: 1.85rem; }
   .secondary-story .story-link,

@@ -22,13 +22,16 @@ else:
     from paths import data_root
 
 TRUNCGIL = "https://finans.truncgil.com/v4/today.json"
-BINANCE = "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCTRY"
+BINANCE = "https://api.binance.com/api/v3/ticker/24hr?symbol=BTCEUR"
+#: Gold is quoted in TRY with its euro equivalent alongside.
+WITH_EURO = {"ALTIN", "ÇEYREK"}
 #: (label, Truncgil key, decimals)
 TRUNCGIL_ITEMS = (
     ("DOLAR", "USD", 2),
     ("EURO", "EUR", 2),
     ("STERLİN", "GBP", 2),
     ("ALTIN", "GRA", 0),
+    ("ÇEYREK", "CEYREKALTIN", 0),
     ("GÜMÜŞ", "GUMUS", 2),
     ("BIST", "XU100", 0),
 )
@@ -62,6 +65,10 @@ def collect(previous: dict | None = None) -> dict:
                     "change": float(entry.get("Change") or 0),
                     "decimals": decimals,
                 }
+        euro = float((rates.get("EUR") or {}).get("Selling") or 0)
+        if euro > 0:
+            for label in WITH_EURO & fresh.keys():
+                fresh[label]["eur"] = round(fresh[label]["value"] / euro, 2)
     except Exception as exc:  # noqa: BLE001 - Bitcoin is still worth updating
         print(f"{_now()} truncgil failed: {exc}", file=sys.stderr)
     try:
@@ -71,6 +78,7 @@ def collect(previous: dict | None = None) -> dict:
             "value": float(btc["lastPrice"]),
             "change": round(float(btc["priceChangePercent"]), 2),
             "decimals": 0,
+            "unit": "€",
         }
     except Exception as exc:  # noqa: BLE001 - the other quotes are still worth showing
         print(f"{_now()} binance failed: {exc}", file=sys.stderr)

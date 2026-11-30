@@ -224,6 +224,16 @@ switch, withdraw) is manual by design. See
   fresh `--session-id` and deletes `~/.copilot/session-state/<id>` (or under
   `$COPILOT_HOME`) afterwards; otherwise every pipeline call appears as a chat
   session in VS Code.
+- **Uploads can go through YouTube Studio instead of the API.** Profile
+  `youtube.upload_method: studio` makes the publisher use
+  `services/youtube_studio_service.py` (Playwright + system Chromium, persistent
+  profile `data/youtube/studio-profile`, signed in once with `btcedu
+  youtube-studio-login`, checked with `btcedu youtube-studio-check`). Same
+  `upload_video` contract, safety checks and PublishJob records as the API path;
+  once the file is handed to Studio every failure is indeterminate (check the
+  channel before retrying). `youtube.auto_publish_max_age_hours` keeps
+  `auto_publish` from uploading the backlog. Operator accepted the ToS risk
+  (2026-11-30); switch back to `api` when the API quota is granted.
 - **YouTube deps are optional**: `pip install -e ".[youtube]"`. `run.sh` auto-installs if `data/client_secret.json` exists.
 - **YouTube chapter marks come from the rendered timeline, not from the audio.**
   Intro, per-topic cards and outro sit between the chapters, so summing TTS

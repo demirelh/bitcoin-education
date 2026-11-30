@@ -2740,6 +2740,49 @@ def youtube_auth(ctx: click.Context, target: str | None) -> None:
         raise click.ClickException(f"Authentication failed: {e}") from e
 
 
+@cli.command(name="youtube-studio-login")
+@click.pass_context
+def youtube_studio_login(ctx: click.Context) -> None:
+    """Open Chromium with the Studio upload profile to sign in once (run on the Pi desktop)."""
+    import subprocess
+
+    settings = ctx.obj["settings"]
+    profile = Path(settings.youtube_studio_profile_dir).resolve()
+    profile.mkdir(parents=True, exist_ok=True)
+    profile.chmod(0o700)
+    click.echo(f"Profile: {profile}\nSign in to YouTube Studio, then close the window.")
+    subprocess.run(
+        [
+            settings.youtube_studio_chromium,
+            f"--user-data-dir={profile}",
+            "--password-store=basic",
+            "https://studio.youtube.com",
+        ],
+        check=False,
+    )
+
+
+@cli.command(name="youtube-studio-check")
+@click.pass_context
+def youtube_studio_check(ctx: click.Context) -> None:
+    """Verify the Studio upload profile is signed in to the expected channel."""
+    from btcedu.services.youtube_service import YouTubeAuthError, resolve_youtube_target
+    from btcedu.services.youtube_studio_service import YouTubeStudioService
+
+    settings = ctx.obj["settings"]
+    target = resolve_youtube_target(settings, {"publish_target": "production"})
+    service = YouTubeStudioService(
+        settings.youtube_studio_profile_dir,
+        expected_channel_id=target.expected_channel_id,
+        chromium_path=settings.youtube_studio_chromium,
+        headless=True,
+    )
+    try:
+        click.echo(f"[OK] Studio signed in, channel {service.check_session()}")
+    except YouTubeAuthError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 @cli.command(name="youtube-status")
 @click.option(
     "--target",

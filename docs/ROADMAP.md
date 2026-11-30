@@ -300,6 +300,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-11-30 | Automatischer Upload über YouTube Studio (Browser auf dem Pi) statt API, bis das Kontingent kommt – Entscheidung des Betreibers, ToS-Risiko bewusst getragen. Profil: `auto_publish: true`, Ziel production, `nicht gelistet`, nur Folgen < 24 h. Folge 29.11. als hochgeladen eingetragen. Offen: einmalige Anmeldung `btcedu youtube-studio-login` auf dem Pi-Desktop. |
 | 2026-11-30 | Erstes Video auf dem Kanal: Folge 29.11. von Hand über YouTube Studio hochgeladen, **nicht gelistet** (https://youtu.be/ggl-skCh9xs), mit Kapiteln, türkischen Untertiteln und KI-Kennzeichnung. API-Uploads warten weiter auf die Kontingent-Prüfung. Öffentliche Seiten unter https://sahimi.app/almanya24/ live. |
 | 2026-11-30 | Entscheidungen: E1 bei der Übersetzung bleiben, E2 Avatar A als Pilot/B als Ziel, E3 Copilot CLI bleibt, Stotterprüfung nur Satzanfänge. Für den YouTube-Antrag: eigenständiges Upload-Skript `scripts/youtube_upload.py` (öffentlich), Installationsskript für die öffentlichen Seiten (`data/public/install-public-pages.sh`, braucht sudo). |
 | 2026-11-30 | Stand geprüft: Pipeline 13.–29.11. ohne Fehlschlag, 2,75–4,24 USD/Folge, fertig 21:25–22:03 Uhr; YouTube-Kontingent weiter 0, öffentliche Seiten noch 401. Ausgerollt: TTS-Parallelisierung (M4), KI-Kennzeichnung beim Upload (`containsSyntheticMedia` + Hinweis in der Beschreibung), Koordinator mit festem Modell. Hängender Koordinator-Lauf vom 22.11. geschlossen. |

@@ -188,6 +188,17 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def _profile_youtube_config(settings: Settings, episode: Episode) -> dict:
+    """The youtube section of the episode's profile, or {} when unavailable."""
+    try:
+        from btcedu.profiles import get_registry
+
+        name = getattr(episode, "content_profile", None) or "bitcoin_podcast"
+        return dict(get_registry(settings).get(name).youtube or {})
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def _profile_pipeline_flags(settings: Settings, episode: Episode) -> tuple[bool, bool]:
     """Return (auto_approve_reviews, auto_publish) for the episode's profile.
 
@@ -1736,6 +1747,21 @@ def _run_stage(
                     elapsed,
                     detail="awaiting final publish approval (auto_publish disabled for profile)",
                 )
+
+            max_age_h = _profile_youtube_config(settings, episode).get("auto_publish_max_age_hours")
+            broadcast = episode.published_at
+            if max_age_h and broadcast is not None and not force:
+                if broadcast.tzinfo is None:
+                    broadcast = broadcast.replace(tzinfo=UTC)
+                age_h = (datetime.now(UTC) - broadcast).total_seconds() / 3600
+                if age_h > float(max_age_h):
+                    # Enabling auto_publish must not flush the whole backlog onto the channel.
+                    return StageResult(
+                        "publish",
+                        "skipped",
+                        time.monotonic() - t0,
+                        detail=f"older than {max_age_h} h; publish explicitly if wanted",
+                    )
 
             from btcedu.core.publisher import publish_video
 

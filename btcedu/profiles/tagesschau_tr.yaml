@@ -432,7 +432,13 @@ stage_config:
       block_on_unsupported_claim: true
       block_on_blank_visual: true
 youtube:
-  publish_target: test
+  publish_target: production
+  # Until the API project gets quota (requested 2026-11), upload through YouTube
+  # Studio in the Pi's Chromium (`btcedu youtube-studio-login` once). Set back to
+  # `api` when the quota is granted. Decision 2026-11-30: ToS risk accepted.
+  upload_method: studio
+  # Automatic publishing only for fresh broadcasts, never the backlog.
+  auto_publish_max_age_hours: 24
   targets:
     test:
       default_privacy: private
@@ -451,7 +457,7 @@ prompt_namespace: tagesschau_tr
 # Run the pipeline fully automatically: skip all human review gates
 # (review_gate_1/2/stock/3) and stop before the actual YouTube upload.
 auto_approve_reviews: true
-auto_publish: false
+auto_publish: true
 ingest:
   # Ingest the main 20:00 Uhr broadcast and the "100 Sekunden" edition;
   # skip 16:00 Uhr, tagesthemen, nachtmagazin and other formats.

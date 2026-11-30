@@ -325,6 +325,10 @@ class Settings(BaseSettings):
     youtube_upload_chunk_size_mb: int = 10
     youtube_category_id: str = "27"  # Education
     youtube_default_language: str = "tr"
+    # Browser upload through YouTube Studio (profile ``youtube.upload_method: studio``).
+    youtube_studio_profile_dir: str = "data/youtube/studio-profile"
+    youtube_studio_chromium: str = "/usr/bin/chromium"
+    youtube_studio_headless: bool = True
 
     # Primary/secondary failover coordination
     failover_enabled: bool = False

@@ -1346,6 +1346,15 @@ def publish_video(
 
         if is_dry_run:
             youtube_svc = DryRunYouTubeService()
+        elif _yt_config.get("upload_method", "api") == "studio":
+            from btcedu.services.youtube_studio_service import YouTubeStudioService
+
+            youtube_svc = YouTubeStudioService(
+                settings.youtube_studio_profile_dir,
+                expected_channel_id=target_config.expected_channel_id,
+                chromium_path=settings.youtube_studio_chromium,
+                headless=settings.youtube_studio_headless,
+            )
         else:
             youtube_svc = YouTubeDataAPIService(
                 credentials_path=target_config.credentials_path,

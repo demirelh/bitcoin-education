@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+/* Set layer for the medium shot: drawn over the wall picture, under the presenter.
+   Transparent above the wall's curved base; render with a transparent page background. */
+html,body{margin:0;width:1920px;height:1080px;background:transparent;overflow:hidden}
+svg{display:block}
+</style></head><body>
+<svg width="1920" height="1080" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#3a2416"/><stop offset=".45" stop-color="#22150c"/><stop offset="1" stop-color="#0e0805"/>
+  </linearGradient>
+  <linearGradient id="reflect" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#9fd0ff" stop-opacity=".28"/><stop offset="1" stop-color="#9fd0ff" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".45"/>
+  </linearGradient>
+  <linearGradient id="desk" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="#f4f6f8"/><stop offset=".55" stop-color="#c9d0d6"/><stop offset="1" stop-color="#8d969e"/>
+  </linearGradient>
+  <filter id="glow" x="-5%" y="-200%" width="110%" height="500%"><feGaussianBlur stdDeviation="7"/></filter>
+  <pattern id="planks" width="1920" height="26" patternUnits="userSpaceOnUse">
+    <rect width="1920" height="1" y="25" fill="#000" fill-opacity=".25"/>
+  </pattern>
+</defs>
+<!-- darken the wall picture just above its base, as a lit wall falls off -->
+<path d="M0,690 Q960,770 1920,850 L1920,880 Q960,800 0,812 Z" fill="url(#shade)"/>
+<!-- floor in front of the curved wall -->
+<path d="M0,812 Q960,800 1920,880 L1920,1080 L0,1080 Z" fill="url(#wood)"/>
+<path d="M0,812 Q960,800 1920,880 L1920,1080 L0,1080 Z" fill="url(#planks)"/>
+<path d="M0,816 Q960,804 1920,884 L1920,990 Q960,930 0,940 Z" fill="url(#reflect)"/>
+<!-- LED strip at the base of the wall -->
+<path d="M0,812 Q960,800 1920,880" stroke="#bfe3ff" stroke-width="10" fill="none" filter="url(#glow)" opacity=".9"/>
+<path d="M0,812 Q960,800 1920,880" stroke="#ffffff" stroke-width="3" fill="none"/>
+</svg></body></html>

@@ -166,7 +166,26 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 
 - [x] **Du:** HeyGen-Zugang (Pro-Plan, Web) – Clips werden über die Weboberfläche bestellt (`anchor.submit_via: web`, `btcedu heygen-web-login|check|clip`); Look 1 = AI-Studio-Vorlage „Annie in Blue Suit“, Avatar III
 - [ ] **Agent:** Bereitschaftsprüfung und Rechte-Datei unterscheiden Stock-, Photo-Avatar und digitalen Zwilling (Growth-Plan Punkt 5); Profil `avatar_type` passend setzen
-- [ ] **Agent:** Studio-Hintergrund im ALMANYA24-Design entwerfen, `assets/almanya24/studio/manifest.json` erzeugen → **Du:** freigeben
+Bildaufbau (Plan vom 01.12.): Moderatorin im Studio neben einer Bildwand mit Themenbild und
+Schlagwort, Zoom in die Wand → Vollbild-Material mit Sprecherstimme, zurück ins Studio. Das Studio
+steckt als Hintergrund in der HeyGen-Vorlage (`opaque_mp4`, keine Freistellung); der Pi setzt das
+Themenbild in die Wand. Eine Vorlage pro Look, die Kameras (total/halbnah/nah, langsame Fahrt)
+schneidet der Pi aus diesem einen Bild – ein anderer Avatar ist damit nur eine neue Vorlagen-ID.
+Entscheidungen 01.12.: Annie bleibt vorerst (später leicht tauschbar), Stimme vorerst egal,
+mehrere Kameras (lebendiger).
+
+- [ ] **Agent:** Studio-Hintergrund im ALMANYA24-Design entwerfen (Platte + Bildwand, Marken-
+  farben, selbst gerendert) → **Du:** freigeben
+- [x] **Agent:** Compositor im `opaque_mp4`-Modus: HeyGen-Clip unten, Bildwand darüber
+- [x] **Agent:** Kameras als Ausschnitt je Szenenvorlage (total/halbnah/nah) mit langsamer Fahrt
+  (Manifest-Feld `cameras`: `crop` + `push`)
+- [ ] **Agent:** HeyGen-Vorlage mit Studio-Platte anlegen, Geometrie messen,
+  `assets/almanya24/studio/manifest.json` erzeugen, Testszene vom 30.11. rendern
+- [ ] **Agent:** ein HeyGen-Auftrag pro Sendung (Moderationsteile zu einer Tonspur, danach
+  schneiden) statt 14 Einzelaufträge (≈ 1 h → ≈ 8 min)
+- [ ] **Agent:** Übergang Studio → Vollbild als Zoom in die Bildwand, Intro-/Outro-Sting,
+  KI-Hinweis im Bild
+- [ ] **Agent:** `anchor-readiness --online` auf HeyGen v3 umstellen
 - [ ] **Du:** Rechte-Datei außerhalb des Repos anlegen, KI-Hinweistext freigeben
 - [ ] **Agent:** 3 Folgen mit Avatar `unlisted`, Vergleich der Zuschauerbindung mit/ohne Avatar
 
@@ -303,6 +322,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-01 | Avatar-Bildaufbau: Compositor legt im `opaque_mp4`-Modus den HeyGen-Clip unter die Bildwand (vorher hätte der Clip das Themenbild verdeckt); Studio-Manifest kennt virtuelle Kameras je Szenenvorlage (Ausschnitt + langsame Fahrt, subpixelgenau). Entwurf der Studio-Platte `assets/almanya24/studio/src/plate.html`, Probelauf total/halbnah/nah mit Annie. |
 | 2026-12-01 | HeyGen über die Weboberfläche: `HeyGenWebService` bestellt Clips in AI Studio (Vorlage klonen → Audio tauschen → Absenden), Status/Download über die kostenlose v3-API. Headless Chromium mit SwiftShader (WebGL), Profil `data/heygen/browser-profile`. Test mit Kapitel 1 vom 30.11.: 29,9 s, 1080p, lippensynchron, 2 Credits (≈1 Credit/15 s, ≈0,05 USD/Sendung-Minute). Profil `tagesschau_tr`: `submit_via: web`, MP4/baked. Avatar bleibt aus (`ANCHOR_ENABLED=false`). |
 | 2026-12-01 | HeyGen: Pro-Plan (Web, 1.000 Credits) + API-Key im Pi-`.env`, `/v3/users/me` 200. API rechnet separat über Wallet (Stand 0 USD). Stock-Avatare über `/v3/avatars` abrufbar. `heygen_readonly.py` (anchor-readiness --online) nutzt noch `/v2/avatars` – v1/v2 sind seit 31.10.2026 abgekündigt, Umstellung auf v3 nötig. |
 | 2026-11-30 | Newsroom öffentlich unter https://almanya24.de (Entscheidung: öffentlich und indexierbar; automatisch freigegebene Entwürfe mit KI-Hinweis): Caddy → Vorschau-Server :8765, Impressum/Datenschutz statisch, `/_inceleme` `/_durum` hinter Login, sahimi.app/almanya24-dev leitet um. Blaues ALMANYA24-Farbschema + SVG-Logo (`84f73a6`); Künye-Texte aus `.env`. |

@@ -392,7 +392,7 @@ class TestFilterGraph:
 
 
 class TestOpaqueFallbackPath:
-    def test_the_opaque_path_shares_the_architecture(self, tmp_path):
+    def test_the_opaque_clip_is_the_bottom_layer_under_the_wall(self, tmp_path):
         studio = tmp_path / "studio"
         (studio / "plate").mkdir(parents=True)
         (studio / "fallback").mkdir(parents=True)
@@ -410,9 +410,45 @@ class TestOpaqueFallbackPath:
         )
         cmd, _ = build_composite_command(request, 4.0, perspective_available=False)
 
-        # Same graph shape, same encoder settings: only the alpha promise differs.
         assert cmd[cmd.index("-pix_fmt") + 1] == "yuv420p"
-        assert "[withavatar]" in cmd[cmd.index("-filter_complex") + 1]
+        inputs = [cmd[i + 1] for i, arg in enumerate(cmd) if arg == "-i"]
+        # The clip replaces the plate, so the wall drawn afterwards stays visible.
+        assert inputs[0] == str(tmp_path / "avatar.mp4")
+        assert str(studio / "plate" / "bg.png") not in inputs
+        graph = cmd[cmd.index("-filter_complex") + 1]
+        assert "[withdisp]" in graph
+        assert "[withavatar]" not in graph
+
+    def test_a_scene_template_camera_crops_the_frame(self, tmp_path):
+        studio = tmp_path / "studio"
+        (studio / "plate").mkdir(parents=True)
+        (studio / "fallback").mkdir(parents=True)
+        data = _studio_data(alpha_mode=ALPHA_MODE_OPAQUE)
+        data["cameras"] = {
+            "studio_anchor_medium": {"crop": {"x": 20, "y": 30, "width": 240, "height": 135}},
+            "studio_anchor_return": {
+                "crop": {"x": 0, "y": 40, "width": 160, "height": 90},
+                "push": 0.05,
+            },
+        }
+        (studio / "manifest.json").write_text(json.dumps(data), encoding="utf-8")
+        manifest = load_studio_manifest(studio / "manifest.json")
+
+        def graph(template_id, perspective):
+            request = StudioCompositeRequest(
+                manifest=manifest,
+                audio_path=str(tmp_path / "n.mp3"),
+                output_path=str(tmp_path / "out.mp4"),
+                avatar_clip=str(tmp_path / "avatar.mp4"),
+                template_id=template_id,
+            )
+            cmd, _ = build_composite_command(request, 4.0, perspective_available=perspective)
+            return cmd[cmd.index("-filter_complex") + 1]
+
+        assert f"crop=240:135:20:30,scale={WIDTH}:{HEIGHT}" in graph("studio_anchor_medium", True)
+        assert "perspective=" in graph("studio_anchor_return", True)
+        assert "crop=160:90:0:40" in graph("studio_anchor_return", False)
+        assert "[cam]" not in graph("studio_opening_wide", True)
 
     @needs_ffmpeg
     def test_an_opaque_clip_needs_no_alpha_in_opaque_mode(self, media, tmp_path):

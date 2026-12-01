@@ -136,6 +136,17 @@ class PresenterPlacement:
 
 
 @dataclass(frozen=True)
+class Camera:
+    """A virtual camera: the part of the studio frame one scene template shows.
+
+    ``push`` is the extra zoom reached by the end of the shot (0.04 = 4 %).
+    """
+
+    crop: Rect
+    push: float = 0.0
+
+
+@dataclass(frozen=True)
 class SafeAreas:
     """Strips of the frame that belong to text and must not be covered."""
 
@@ -167,6 +178,7 @@ class StudioManifest:
     foreground_layer: StudioAsset | None = None
     occlusion_mask: StudioAsset | None = None
     fallback_display_media: StudioAsset | None = None
+    cameras: dict[str, Camera] = field(default_factory=dict)
     placeholder: bool = False
     provenance: dict = field(default_factory=dict)
     base_dir: Path = field(default=Path("."), compare=False)
@@ -367,6 +379,30 @@ def _parse_presenter(data, frame: Rect) -> PresenterPlacement:
     )
 
 
+def _parse_cameras(data, frame: Rect) -> dict[str, Camera]:
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise StudioManifestError("cameras must be an object keyed by scene template")
+    cameras = {}
+    for template_id, raw in data.items():
+        context = f"cameras.{template_id}"
+        if not isinstance(raw, dict):
+            raise StudioManifestError(f"{context} must be an object")
+        crop = _parse_rect(_require(raw, "crop", context), f"{context}.crop")
+        if crop.right > frame.width or crop.bottom > frame.height:
+            raise StudioManifestError(f"{context}.crop must lie inside the frame")
+        if abs(crop.width * frame.height - crop.height * frame.width) > (
+            0.01 * crop.width * frame.height
+        ):
+            raise StudioManifestError(f"{context}.crop must keep the frame's aspect ratio")
+        push = _as_float(raw.get("push", 0.0), f"{context}.push")
+        if not 0.0 <= push <= 0.2:
+            raise StudioManifestError(f"{context}.push must be within 0..0.2")
+        cameras[str(template_id)] = Camera(crop=crop, push=push)
+    return cameras
+
+
 def _parse_safe_areas(data, frame: Rect) -> SafeAreas:
     if not isinstance(data, dict):
         raise StudioManifestError("safe_areas must be an object")
@@ -437,6 +473,7 @@ def parse_studio_manifest(data: dict, base_dir: str | Path) -> StudioManifest:
         presenter=presenter,
         logo_zone=logo_zone,
         safe_areas=safe_areas,
+        cameras=_parse_cameras(data.get("cameras"), frame),
         placeholder=bool(data.get("placeholder", False)),
         provenance=dict(data.get("provenance") or {}),
         base_dir=Path(base_dir),
@@ -581,6 +618,8 @@ def studio_content_hash(manifest: StudioManifest) -> str:
         "safe_areas": asdict(manifest.safe_areas),
         "assets": sorted((a.path, a.kind, a.sha256) for a in manifest.assets()),
     }
+    if manifest.cameras:
+        relevant["cameras"] = {k: asdict(v) for k, v in sorted(manifest.cameras.items())}
     return hashlib.sha256(
         json.dumps(relevant, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
     ).hexdigest()

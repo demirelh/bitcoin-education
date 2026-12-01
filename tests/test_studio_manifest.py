@@ -387,6 +387,43 @@ class TestOtherProfilesAreUntouched:
         assert manifest.studio_version.endswith("placeholder")
 
 
+class TestCameras:
+    def test_cameras_are_optional(self, tmp_path):
+        manifest = load_studio_manifest(_write_studio(tmp_path, _valid_manifest()))
+
+        assert manifest.cameras == {}
+
+    def test_a_camera_is_parsed_per_scene_template(self, tmp_path):
+        data = _valid_manifest()
+        data["cameras"] = {
+            "studio_anchor_medium": {
+                "crop": {"x": 140, "y": 150, "width": 1600, "height": 900},
+                "push": 0.04,
+            }
+        }
+        camera = load_studio_manifest(_write_studio(tmp_path, data)).cameras[
+            "studio_anchor_medium"
+        ]
+
+        assert camera.crop == Rect(140, 150, 1600, 900)
+        assert camera.push == 0.04
+
+    @pytest.mark.parametrize(
+        ("camera", "message"),
+        [
+            ({"crop": {"x": 400, "y": 300, "width": 1600, "height": 900}}, "inside the frame"),
+            ({"crop": {"x": 0, "y": 0, "width": 1600, "height": 1000}}, "aspect ratio"),
+            ({"crop": {"x": 0, "y": 0, "width": 1600, "height": 900}, "push": 0.5}, "push"),
+        ],
+    )
+    def test_an_unusable_camera_is_refused(self, tmp_path, camera, message):
+        data = _valid_manifest()
+        data["cameras"] = {"studio_anchor_medium": camera}
+
+        with pytest.raises(StudioManifestError, match=message):
+            load_studio_manifest(_write_studio(tmp_path, data))
+
+
 class TestContentHash:
     def test_identical_manifests_hash_identically(self, tmp_path):
         first = load_studio_manifest(_write_studio(tmp_path / "a", _valid_manifest()))
@@ -403,6 +440,11 @@ class TestContentHash:
             lambda d: d["presenter"].update(scale=0.9),
             lambda d: d["display_zone"]["rect"].update(x=900),
             lambda d: d.update(background={"path": "plate/bg.png", "sha256": "a" * 64}),
+            lambda d: d.update(
+                cameras={
+                    "studio_anchor_medium": {"crop": {"x": 0, "y": 0, "width": 1600, "height": 900}}
+                }
+            ),
         ],
     )
     def test_every_visible_change_changes_the_hash(self, tmp_path, mutate):

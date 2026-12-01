@@ -39,6 +39,7 @@ from btcedu.core.studio_manifest import (
     ASSET_KIND_VIDEO,
     FIT_CONTAIN,
     FIT_COVER,
+    Camera,
     Rect,
     StudioManifest,
 )
@@ -87,6 +88,7 @@ class StudioCompositeRequest:
     display_media: DisplayMedia | None = None
     background_override: str | None = None
     duration_seconds: float | None = None
+    template_id: str = ""
 
 
 @dataclass
@@ -256,6 +258,36 @@ def _fit_filters(
     )
 
 
+def _camera_filter(
+    camera: Camera,
+    width: int,
+    height: int,
+    fps: int,
+    duration: float,
+    perspective_available: bool,
+) -> str:
+    """Frame the shot through a virtual camera, optionally pushing in slowly.
+
+    The push samples sub-pixel through ``perspective`` like the Ken Burns move;
+    a crop stepping whole pixels would visibly judder.
+    """
+    crop = camera.crop
+    if camera.push <= 0 or not perspective_available:
+        return (
+            f"crop={_num(crop.width)}:{_num(crop.height)}:{_num(crop.x)}:{_num(crop.y)},"
+            f"scale={_num(width)}:{_num(height)}:flags=lanczos,setsar=1"
+        )
+    last_frame = _num(max(int(duration * fps) - 1, 1))
+    size = f"(1/(1+{_num(camera.push)}*min(1,on/{last_frame})))"
+    cx, cy = _num(crop.x + crop.width / 2), _num(crop.y + crop.height / 2)
+    half_w, half_h = _num(crop.width / 2), _num(crop.height / 2)
+    left, right = f"{cx}-{half_w}*{size}", f"{cx}+{half_w}*{size}"
+    top, bottom = f"{cy}-{half_h}*{size}", f"{cy}+{half_h}*{size}"
+    corners = [(left, top), (right, top), (left, bottom), (right, bottom)]
+    points = ":".join(f"x{i}='{x}':y{i}='{y}'" for i, (x, y) in enumerate(corners))
+    return f"perspective={points}:interpolation=linear:sense=source:eval=frame,setsar=1"
+
+
 def _corner_bbox(corners: tuple[tuple[int, int], ...]) -> Rect:
     xs = [point[0] for point in corners]
     ys = [point[1] for point in corners]
@@ -294,15 +326,24 @@ def build_composite_command(
     filters: list[str] = []
     index = 0
 
-    background_path, background_kind = _resolve_background(request)
-    args += _input_args(background_path, background_kind, fps, duration)
-    background_index = index
+    pad = _num(max(0.0, duration))
+    # An opaque clip already is the studio camera: it is the bottom layer and
+    # the wall is drawn over it, inside the zone the presenter never enters.
+    opaque_presenter = bool(request.avatar_clip) and manifest.alpha_mode == ALPHA_MODE_OPAQUE
+    if opaque_presenter:
+        args += ["-i", str(request.avatar_clip)]
+        filters.append(
+            f"[{index}:v]scale={_num(width)}:{_num(height)},setsar=1,"
+            f"fps={_num(fps)},format=rgba,tpad=stop_mode=clone:stop_duration={pad}[bg]"
+        )
+    else:
+        background_path, background_kind = _resolve_background(request)
+        args += _input_args(background_path, background_kind, fps, duration)
+        filters.append(
+            f"[{index}:v]scale={_num(width)}:{_num(height)},setsar=1,"
+            f"fps={_num(fps)},format=rgba[bg]"
+        )
     index += 1
-
-    filters.append(
-        f"[{background_index}:v]scale={_num(width)}:{_num(height)},setsar=1,"
-        f"fps={_num(fps)},format=rgba[bg]"
-    )
     current = "bg"
     used_perspective = False
 
@@ -347,7 +388,7 @@ def build_composite_command(
         )
         current = "withdisp"
 
-    if manifest.shadow_layer is not None and request.avatar_clip:
+    if manifest.shadow_layer is not None and request.avatar_clip and not opaque_presenter:
         args += _input_args(
             str(manifest.asset_path(manifest.shadow_layer)),
             manifest.shadow_layer.kind,
@@ -363,12 +404,11 @@ def build_composite_command(
         filters.append(f"[{current}][shadow]overlay=0:0:format=auto[withshadow]")
         current = "withshadow"
 
-    if request.avatar_clip:
+    if request.avatar_clip and not opaque_presenter:
         args += ["-i", str(request.avatar_clip)]
         avatar_index = index
         index += 1
         presenter = manifest.presenter
-        pad = _num(max(0.0, duration))
         # If the clip is shorter than the narration the last frame is held.
         # Letting the presenter vanish mid-sentence would be worse than a
         # motionless second.
@@ -399,6 +439,12 @@ def build_composite_command(
         )
         filters.append(f"[{current}][fg]overlay=0:0:format=auto[withfg]")
         current = "withfg"
+
+    camera = manifest.cameras.get(request.template_id) if request.template_id else None
+    if camera is not None:
+        framing = _camera_filter(camera, width, height, fps, duration, perspective_available)
+        filters.append(f"[{current}]{framing}[cam]")
+        current = "cam"
 
     filters.append(f"[{current}]format=yuv420p[vout]")
 
@@ -524,6 +570,7 @@ def composite_studio_scene(
         display_media=request.display_media,
         background_override=request.background_override,
         duration_seconds=request.duration_seconds,
+        template_id=request.template_id,
     )
     cmd, used_perspective = build_composite_command(
         build_request, duration, perspective_available=perspective_available

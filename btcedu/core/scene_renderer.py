@@ -810,6 +810,7 @@ def _render_studio_shot(
         display_media=media.for_monitor(studio, scene.display_fit_mode) if media else None,
         background_override=template_background(studio, scene.template_id),
         duration_seconds=shot_duration,
+        template_id=scene.template_id,
     )
     try:
         composite = composite_studio_scene(

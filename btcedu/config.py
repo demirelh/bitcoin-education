@@ -235,6 +235,9 @@ class Settings(BaseSettings):
     heygen_output_format: str = "mp4"
     heygen_resolution: str = "1080p"
     heygen_aspect_ratio: str = "auto"
+    # Signed-in browser profile for ordering clips in the HeyGen web app
+    # (profile `anchor.submit_via: web`); sign in with `btcedu heygen-web-login`.
+    heygen_web_profile_dir: str = "data/heygen/browser-profile"
     anchor_provider: str = "d-id"
     anchor_enabled: bool = False
     anchor_max_cost_usd: float = 15.0

@@ -117,6 +117,9 @@ class AnchorConfig:
     #: gates may still want a person to look at the face on screen, and the two
     #: decisions have nothing to do with each other.
     review_required: bool = False
+    #: "api" orders clips through the API wallet, "web" through the web app's
+    #: plan credits (``HeyGenWebService``). Status and download use the API either way.
+    submit_via: str = "api"
 
     @property
     def active_looks(self) -> tuple[PresenterLook, ...]:
@@ -363,6 +366,12 @@ def _resolve_heygen(profile_config: dict, settings: Settings, max_cost_usd: floa
     if aspect_ratio not in {"16:9", "9:16", "4:5", "5:4", "1:1", "auto"}:
         raise ValueError(f"Unsupported HeyGen aspect_ratio: {aspect_ratio!r}")
 
+    submit_via = str(profile_config.get("submit_via") or "api").strip().lower()
+    if submit_via not in {"api", "web"}:
+        raise ValueError(f"Unsupported HeyGen submit_via: {submit_via!r}")
+    if submit_via == "web" and output_format != "mp4":
+        raise ValueError("HeyGen submit_via 'web' delivers MP4 only; set output_format: mp4")
+
     max_concurrent_jobs = _positive_int(
         profile_config.get("max_concurrent_jobs", 1), "max_concurrent_jobs"
     )
@@ -427,4 +436,5 @@ def _resolve_heygen(profile_config: dict, settings: Settings, max_cost_usd: floa
         studio=parse_studio(profile_config.get("studio")),
         rights=parse_rights(profile_config.get("rights")),
         review_required=_as_bool(profile_config.get("review_required"), False),
+        submit_via=submit_via,
     )

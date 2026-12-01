@@ -318,12 +318,11 @@ class TestLookPoolHash:
 
 
 class TestProfileIntegration:
-    def test_almanya24_profile_has_no_usable_look_before_phase_one(self, session, tmp_path):
+    def test_almanya24_profile_only_offers_the_template_look(self, session, tmp_path):
         from btcedu.core.anchor_config import resolve_anchor_config
 
         settings = Settings(outputs_dir=str(tmp_path / "outputs"))
         config = resolve_anchor_config("tagesschau_tr", settings)
 
-        # Placeholders ship inactive, so activation cannot silently proceed.
-        with pytest.raises(NoActiveLookError):
-            select_look(session, config)
+        # Placeholders ship inactive; only the AI Studio template video is usable.
+        assert select_look(session, config).avatar_look_id == "0060f6f9c10c4b219e7e12125e4d7451"

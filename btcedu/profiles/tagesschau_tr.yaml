@@ -248,11 +248,13 @@ stage_config:
     # Avatar IV, so this line is what selects the engine, not a leftover.
     engine: avatar_iii
     avatar_type: digital_twin
-    # Alpha-capable WebM composited over a fixed studio. Falls back to `mp4`
-    # with a baked-in studio when the look was not trained with matting;
-    # `btcedu anchor-readiness` decides which of the two this account can use.
-    output_format: webm
-    studio_mode: composite
+    # Clips are ordered in the HeyGen web app (Pro plan credits) rather than
+    # through the API wallet; each look below is then the id of a template
+    # video made once in AI Studio. The web app exports MP4 only, so the
+    # studio is baked in until WebM alpha is available there.
+    submit_via: web
+    output_format: mp4
+    studio_mode: baked
     resolution: 1080p
     # A fixed frame, not `auto`: the presenter is composited into a studio of
     # known geometry, so the clip must not come back in the source's ratio.
@@ -263,9 +265,11 @@ stage_config:
     # budget estimates stay auditable. Must be > 0 — a missing, null or
     # non-positive rate would make the budget preflight useless and therefore
     # blocks activation. 4K is priced differently and is not this rate.
-    cost_per_second_usd: 0.0167
-    cost_source: "HeyGen API pricing list — Avatar III Digital Twin 720p/1080p, 1 USD/min"
-    cost_checked_on: "2026-09-05"
+    # Web ordering: Pro plan 49 USD / 1,000 credits; Avatar III used 1 credit
+    # for 8 s and 2 credits for 30 s (measured 2026-12-01), so ~1 credit per 15 s.
+    cost_per_second_usd: 0.0033
+    cost_source: "HeyGen Pro web plan, 49 USD per 1,000 credits; Avatar III ~1 credit per 15 s"
+    cost_checked_on: "2026-12-01"
     # Hard stage budget. At 0.0167 USD/s this allows roughly seven minutes of
     # presenter, against the 150-200 s a normal bulletin needs — a net for
     # runaway episodes, not an everyday brake.
@@ -296,8 +300,9 @@ stage_config:
     # placeholder is still active, and rejects duplicate IDs.
     looks:
       - name: look_01
-        avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"
-        active: false
+        # Template video "TEST Avatar III 8s": Annie in Blue Suit, Avatar III, 16:9.
+        avatar_look_id: "0060f6f9c10c4b219e7e12125e4d7451"
+        active: true
       - name: look_02
         avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"
         active: false

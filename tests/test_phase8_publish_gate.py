@@ -1,6 +1,6 @@
 """Phase 8 requirement E: hardened publish gate for auto_publish=False profiles.
 
-tagesschau (auto_publish=False) must require QA GREEN, no unresolved critical
+A news profile with auto_publish=False must require QA GREEN, no unresolved critical
 findings, a current approved-narration hash, a validated render, budget, and an
 explicit artifact-bound final-publish approval. Intermediate (RG3) render
 approval must never be sufficient.
@@ -52,8 +52,8 @@ def db_session():
 
 
 @pytest.fixture
-def settings(tmp_path):
-    reset_registry()  # ensure real profiles (incl. tagesschau auto_publish:false) load
+def settings(tmp_path, monkeypatch):
+    reset_registry()  # ensure real profiles load
     s = Settings(
         outputs_dir=str(tmp_path / "outputs"),
         transcripts_dir=str(tmp_path / "transcripts"),
@@ -67,7 +67,10 @@ def settings(tmp_path):
     )
     # Force-load real profiles now so the singleton is never left empty for
     # later tests (the profile registry is a process-wide singleton).
-    get_registry(s)
+    registry = get_registry(s)
+    # tagesschau_tr publishes automatically since 2026-11-30; these tests cover
+    # the manual-publish gate that a news profile with auto_publish=False gets.
+    monkeypatch.setattr(registry.get("tagesschau_tr"), "auto_publish", False)
     return s
 
 
@@ -245,7 +248,7 @@ def _approve_publish_review(db_session, settings):
 # ---------------------------------------------------------------------------
 
 
-def test_tagesschau_profile_requires_manual_publish(db_session, settings):
+def test_profile_without_auto_publish_requires_manual_publish(db_session, settings):
     from btcedu.core.publisher import _requires_manual_publish_review
 
     episode = _setup(db_session, settings)

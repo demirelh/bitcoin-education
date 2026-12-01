@@ -2783,6 +2783,116 @@ def youtube_studio_check(ctx: click.Context) -> None:
         raise click.ClickException(str(exc)) from exc
 
 
+@cli.command(name="heygen-web-login")
+@click.option("--port", default=9225, show_default=True, help="Local DevTools port.")
+@click.pass_context
+def heygen_web_login(ctx: click.Context, port: int) -> None:
+    """Open the HeyGen web profile for a one-time sign-in via chrome://inspect."""
+    import os
+    import subprocess
+
+    settings = ctx.obj["settings"]
+    profile = Path(settings.heygen_web_profile_dir).expanduser().resolve()
+    profile.mkdir(parents=True, exist_ok=True)
+    profile.chmod(0o700)
+    env = dict(os.environ)
+    env.setdefault("WAYLAND_DISPLAY", "wayland-0")
+    env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+    click.echo(
+        f"Profile: {profile}\n"
+        f"On your PC open chrome://inspect/#devices, add localhost:{port}, inspect the\n"
+        "HeyGen tab and sign in. Press Ctrl+C here when you see app.heygen.com."
+    )
+    try:
+        subprocess.run(
+            [
+                settings.youtube_studio_chromium,
+                "--ozone-platform=wayland",
+                f"--user-data-dir={profile}",
+                "--password-store=basic",
+                "--remote-debugging-address=127.0.0.1",
+                f"--remote-debugging-port={port}",
+                # Google's native FedCM prompt is invisible over chrome://inspect.
+                "--disable-features=FedCm",
+                "https://app.heygen.com/login",
+            ],
+            env=env,
+            check=False,
+        )
+    except KeyboardInterrupt:
+        pass
+
+
+def _heygen_web_service(settings, profile: str, output_dir: str = "data/heygen/clips"):
+    from btcedu.core.anchor_config import resolve_anchor_config
+    from btcedu.services.heygen_web_service import HeyGenWebService
+
+    config = resolve_anchor_config(profile, settings)
+    looks = config.active_looks
+    template = looks[0].avatar_look_id if looks else config.avatar_id
+    return HeyGenWebService(
+        api_key=settings.heygen_api_key,
+        output_dir=output_dir,
+        template_video_id=template,
+        profile_dir=settings.heygen_web_profile_dir,
+        chromium_path=settings.youtube_studio_chromium,
+        engine=config.engine,
+        cost_per_second_usd=config.cost_per_second_usd,
+    )
+
+
+_HEYGEN_PROFILE = click.option(
+    "--profile", default="tagesschau_tr", show_default=True, help="Content profile."
+)
+
+
+@cli.command(name="heygen-web-check")
+@_HEYGEN_PROFILE
+@click.pass_context
+def heygen_web_check(ctx: click.Context, profile: str) -> None:
+    """Verify the HeyGen web profile is signed in and show the credits left."""
+    from btcedu.services.anchor_service import AnchorAPIError
+
+    try:
+        credits = _heygen_web_service(ctx.obj["settings"], profile).check_session()
+    except AnchorAPIError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"[OK] HeyGen web signed in, {credits} credits left")
+
+
+@cli.command(name="heygen-web-clip")
+@click.argument("audio", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option("--title", default="", help="Video title in HeyGen (default: file name).")
+@click.option(
+    "--output-dir", default="data/heygen/clips", show_default=True, help="Download folder."
+)
+@_HEYGEN_PROFILE
+@click.pass_context
+def heygen_web_clip(
+    ctx: click.Context, audio: Path, title: str, output_dir: str, profile: str
+) -> None:
+    """Order one presenter clip for AUDIO in the HeyGen web app and download it."""
+    from btcedu.services.anchor_service import AnchorAPIError, AnchorRequest
+
+    service = _heygen_web_service(ctx.obj["settings"], profile, output_dir)
+    request = AnchorRequest(
+        source_image_path="",
+        source_image_url="",
+        audio_path=str(audio),
+        chapter_id=title or audio.stem,
+    )
+    try:
+        video_id = service.submit_anchor_video(request)
+        click.echo(f"Ordered {video_id}; waiting for HeyGen ...")
+        response = service.collect_anchor_video(video_id, request)
+    except AnchorAPIError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(
+        f"[OK] {response.video_path} ({response.duration_seconds:.1f}s, "
+        f"{response.size_bytes / 1e6:.1f} MB)"
+    )
+
+
 @cli.command(name="youtube-status")
 @click.option(
     "--target",

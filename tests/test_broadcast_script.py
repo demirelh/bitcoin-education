@@ -1204,12 +1204,12 @@ class TestDurationJustification:
 
 
 class TestProfileGuarantees:
-    def test_the_profile_never_publishes_automatically(self):
+    def test_the_profile_publishes_automatically(self):
         from btcedu.config import Settings
         from btcedu.profiles import get_registry
 
         profile = get_registry(Settings()).get("tagesschau_tr")
-        assert profile.auto_publish is False
+        assert profile.auto_publish is True
 
     def test_the_topic_card_hides_the_technical_counter(self):
         from btcedu.config import Settings

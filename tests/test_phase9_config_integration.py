@@ -211,7 +211,7 @@ def test_tagesschau_profile_operational_contract():
     assert config["imagegen"]["fallback_provider"] == "pexels"
     assert config["tts"]["voice_id"]
     assert config["tts"]["model"] == "eleven_multilingual_v2"
-    assert profile.auto_publish is False
+    assert profile.auto_publish is True
     episode = Episode(
         episode_id="ep-tagesschau-config",
         source="tagesschau_rss",

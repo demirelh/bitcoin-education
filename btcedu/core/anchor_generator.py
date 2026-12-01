@@ -1377,6 +1377,24 @@ def _create_anchor_service(
             cost_per_second_usd=config.cost_per_second_usd,
         )
 
+    if config.provider == "heygen" and config.submit_via == "web":
+        from btcedu.services.heygen_web_service import HeyGenWebService
+
+        return HeyGenWebService(
+            api_key=settings.heygen_api_key,
+            output_dir=str(anchor_dir),
+            template_video_id=avatar_id or config.avatar_id,
+            profile_dir=settings.heygen_web_profile_dir,
+            chromium_path=settings.youtube_studio_chromium,
+            engine=config.engine,
+            avatar_type=config.avatar_type,
+            resolution=config.resolution,
+            aspect_ratio=config.aspect_ratio,
+            cost_per_second_usd=config.cost_per_second_usd,
+            request_timeout_seconds=config.request_timeout_seconds,
+            poll_interval_seconds=config.poll_interval_seconds,
+        )
+
     if config.provider == "heygen":
         from btcedu.services.anchor_service import HeyGenService
 

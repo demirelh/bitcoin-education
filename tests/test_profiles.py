@@ -217,22 +217,24 @@ class TestProfileRegistry:
         assert anchor["provider"] == "heygen"
         assert anchor["engine"] == "avatar_iii"
         assert anchor["avatar_type"] == "digital_twin"
-        assert anchor["output_format"] == "webm"
-        assert anchor["studio_mode"] == "composite"
-        assert anchor["cost_per_second_usd"] == 0.0167
+        # Ordered in the HeyGen web app, which exports MP4 with a baked-in studio.
+        assert anchor["submit_via"] == "web"
+        assert anchor["output_format"] == "mp4"
+        assert anchor["studio_mode"] == "baked"
+        assert anchor["cost_per_second_usd"] == 0.0033
         assert anchor["max_cost_usd"] == 7.0
-        # Ten outfits ship as placeholders and stay inactive until phase 1
-        # produced the real looks.
+        # The first outfit is the AI Studio template video; the rest are placeholders.
         assert len(anchor["looks"]) == 10
-        assert not any(look["active"] for look in anchor["looks"])
+        assert [look["active"] for look in anchor["looks"]] == [True] + [False] * 9
         render = news.stage_config["render"]
         assert render["intro_show_name"] == "ALMANYA24"
         assert render["intro_slogan"] == "Almanya'nın nabzı burada atıyor."
         assert render["intro_episode_title"] == "Almanya Gündemi"
         assert render["topic_intro_enabled"] is True
         assert render["topic_intro_duration"] == 2.4
-        assert news.youtube["publish_target"] == "test"
+        assert news.youtube["publish_target"] == "production"
         assert news.youtube["targets"]["test"]["default_privacy"] == "private"
+        assert news.youtube["targets"]["production"]["default_privacy"] == "unlisted"
         assert bp.youtube["publish_target"] == "production"
 
 

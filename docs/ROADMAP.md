@@ -164,7 +164,7 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 
 ### M3 – Avatar-Pilot
 
-- [ ] **Du:** HeyGen-API-Zugang, Avatar wählen (E2), Look-IDs liefern – *Pro-Plan + API-Key (`almanya24-pi`) seit 01.12., API-Guthaben (Wallet) noch 0 USD; Avatar-Wahl offen*
+- [x] **Du:** HeyGen-Zugang (Pro-Plan, Web) – Clips werden über die Weboberfläche bestellt (`anchor.submit_via: web`, `btcedu heygen-web-login|check|clip`); Look 1 = AI-Studio-Vorlage „Annie in Blue Suit“, Avatar III
 - [ ] **Agent:** Bereitschaftsprüfung und Rechte-Datei unterscheiden Stock-, Photo-Avatar und digitalen Zwilling (Growth-Plan Punkt 5); Profil `avatar_type` passend setzen
 - [ ] **Agent:** Studio-Hintergrund im ALMANYA24-Design entwerfen, `assets/almanya24/studio/manifest.json` erzeugen → **Du:** freigeben
 - [ ] **Du:** Rechte-Datei außerhalb des Repos anlegen, KI-Hinweistext freigeben
@@ -303,6 +303,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-01 | HeyGen über die Weboberfläche: `HeyGenWebService` bestellt Clips in AI Studio (Vorlage klonen → Audio tauschen → Absenden), Status/Download über die kostenlose v3-API. Headless Chromium mit SwiftShader (WebGL), Profil `data/heygen/browser-profile`. Test mit Kapitel 1 vom 30.11.: 29,9 s, 1080p, lippensynchron, 2 Credits (≈1 Credit/15 s, ≈0,05 USD/Sendung-Minute). Profil `tagesschau_tr`: `submit_via: web`, MP4/baked. Avatar bleibt aus (`ANCHOR_ENABLED=false`). |
 | 2026-12-01 | HeyGen: Pro-Plan (Web, 1.000 Credits) + API-Key im Pi-`.env`, `/v3/users/me` 200. API rechnet separat über Wallet (Stand 0 USD). Stock-Avatare über `/v3/avatars` abrufbar. `heygen_readonly.py` (anchor-readiness --online) nutzt noch `/v2/avatars` – v1/v2 sind seit 31.10.2026 abgekündigt, Umstellung auf v3 nötig. |
 | 2026-11-30 | Newsroom öffentlich unter https://almanya24.de (Entscheidung: öffentlich und indexierbar; automatisch freigegebene Entwürfe mit KI-Hinweis): Caddy → Vorschau-Server :8765, Impressum/Datenschutz statisch, `/_inceleme` `/_durum` hinter Login, sahimi.app/almanya24-dev leitet um. Blaues ALMANYA24-Farbschema + SVG-Logo (`84f73a6`); Künye-Texte aus `.env`. |
 | 2026-11-30 | almanya24.de live: Strato-DynDNS (Cron alle 5 min, `~/almanya24-dns/`), Caddy-Block mit TLS, `www` leitet weiter; öffentliche Seiten mit relativen Links (auch weiter unter sahimi.app/almanya24/). Kanal-Links und Impressum-Hinweis auf almanya24.de umgestellt. |

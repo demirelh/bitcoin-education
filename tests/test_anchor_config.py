@@ -29,11 +29,12 @@ class TestAlmanya24Profile:
         assert config.provider == "heygen"
         assert config.avatar_type == "digital_twin"
 
-    def test_price_is_the_documented_avatar_iii_rate(self, settings):
+    def test_price_is_the_measured_web_credit_rate(self, settings):
         config = resolve_anchor_config("tagesschau_tr", settings)
 
-        # 1.00 USD per minute for Avatar III Digital Twin at 720p/1080p.
-        assert config.cost_per_second_usd == 0.0167
+        # Pro plan credits (49 USD / 1,000), ~1 credit per 15 s of Avatar III.
+        assert config.submit_via == "web"
+        assert config.cost_per_second_usd == 0.0033
         assert config.cost_source
         assert config.cost_checked_on
 
@@ -41,17 +42,18 @@ class TestAlmanya24Profile:
         config = resolve_anchor_config("tagesschau_tr", settings)
 
         # A normal bulletin needs 150-200 s of presenter.
-        assert round(150 * config.cost_per_second_usd, 2) == 2.50
-        assert round(200 * config.cost_per_second_usd, 2) == 3.34
+        assert round(150 * config.cost_per_second_usd, 2) == 0.49
+        assert round(200 * config.cost_per_second_usd, 2) == 0.66
         assert 200 * config.cost_per_second_usd < config.max_cost_usd
         # ... and the limit still bites well before an implausible episode.
-        assert 500 * config.cost_per_second_usd > config.max_cost_usd
+        assert 2500 * config.cost_per_second_usd > config.max_cost_usd
 
-    def test_compositing_asks_for_alpha_and_a_fixed_frame(self, settings):
+    def test_web_ordering_bakes_the_studio_in_a_fixed_frame(self, settings):
         config = resolve_anchor_config("tagesschau_tr", settings)
 
-        assert config.studio_mode == "composite"
-        assert config.output_format == "webm"
+        # The web app exports MP4 only, so there is no alpha to composite.
+        assert config.studio_mode == "baked"
+        assert config.output_format == "mp4"
         # 'auto' would return the source's ratio, but the presenter is
         # composited into a studio of known geometry.
         assert config.aspect_ratio == "16:9"
@@ -61,13 +63,15 @@ class TestAlmanya24Profile:
 
         assert 1 <= config.max_concurrent_jobs < 10
 
-    def test_ten_placeholder_looks_ship_inactive(self, settings):
+    def test_only_the_template_look_is_active(self, settings):
         config = resolve_anchor_config("tagesschau_tr", settings)
 
         assert len(config.looks) == 10
-        # Phase 1 has not happened yet: nothing may be usable.
-        assert config.active_looks == ()
-        assert all(look.is_placeholder for look in config.looks)
+        # look_01 is the AI Studio template video; the other nine stay placeholders.
+        assert [look.avatar_look_id for look in config.active_looks] == [
+            "0060f6f9c10c4b219e7e12125e4d7451"
+        ]
+        assert all(look.is_placeholder for look in config.looks[1:])
 
     def test_rights_start_unproven_and_disclosure_required(self, settings):
         config = resolve_anchor_config("tagesschau_tr", settings)

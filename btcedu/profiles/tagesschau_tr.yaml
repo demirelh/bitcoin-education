@@ -301,8 +301,9 @@ stage_config:
     # placeholder is still active, and rejects duplicate IDs.
     looks:
       - name: look_01
-        # Template video "TEMPLATE Annie transparent": Annie in Blue Suit, Avatar III, 16:9.
-        avatar_look_id: "5feb7e94d0374cb590f1b1e1aa9dd9a0"
+        # Template video "TEMPLATE Shirley Suit Front": filmed studio avatar, standing,
+        # Avatar III, transparent WebM. Side angle: bb920e4110ee42d996c870e5db754854.
+        avatar_look_id: "85355ebbdb8f43dd9cbe97bc0697fbcc"
         active: true
       - name: look_02
         avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"

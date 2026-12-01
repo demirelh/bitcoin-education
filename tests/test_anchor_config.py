@@ -69,7 +69,7 @@ class TestAlmanya24Profile:
         assert len(config.looks) == 10
         # look_01 is the AI Studio template video; the other nine stay placeholders.
         assert [look.avatar_look_id for look in config.active_looks] == [
-            "5feb7e94d0374cb590f1b1e1aa9dd9a0"
+            "85355ebbdb8f43dd9cbe97bc0697fbcc"
         ]
         assert all(look.is_placeholder for look in config.looks[1:])
 

@@ -28,9 +28,13 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
+import time
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
+
+from PIL import Image, ImageFilter, ImageOps
 
 from btcedu.core.studio_manifest import (
     ALPHA_MODE_OPAQUE,
@@ -40,6 +44,7 @@ from btcedu.core.studio_manifest import (
     FIT_CONTAIN,
     FIT_COVER,
     Camera,
+    CameraMove,
     Rect,
     StudioManifest,
 )
@@ -104,6 +109,7 @@ class StudioCompositeResult:
     alpha_mode: str
     used_perspective: bool = False
     used_fallback_media: bool = False
+    used_camera_move: bool = False
     ffmpeg_command: list[str] = field(default_factory=list)
     dry_run: bool = False
 
@@ -491,6 +497,210 @@ def build_composite_command(
     return args, used_perspective
 
 
+def camera_move_for(request: StudioCompositeRequest) -> CameraMove | None:
+    """The camera move this scene opens with, if the studio defines one for it."""
+    manifest = request.manifest
+    move = manifest.moves.get(request.template_id) if request.template_id else None
+    if move is None or not request.avatar_clip or manifest.alpha_mode != ALPHA_MODE_WEBM:
+        return None
+    # A moving medium cannot be frozen into the wall; such scenes keep the plain shot.
+    if request.display_media is not None and request.display_media.kind != ASSET_KIND_IMAGE:
+        return None
+    return move
+
+
+def build_move_encode_command(request: StudioCompositeRequest, duration: float) -> list[str]:
+    """Encoder for frames rendered in Python, muxed with the narration only."""
+    manifest = request.manifest
+    return [
+        "ffmpeg",
+        "-y",
+        "-nostdin",
+        "-v",
+        "error",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-s",
+        f"{manifest.width}x{manifest.height}",
+        "-r",
+        str(manifest.fps),
+        "-i",
+        "-",
+        "-i",
+        str(request.audio_path),
+        "-map",
+        "0:v",
+        "-map",
+        "1:a:0",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        str(manifest.fps),
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ac",
+        "2",
+        "-ar",
+        "44100",
+        "-t",
+        _num(duration),
+        str(request.output_path),
+    ]
+
+
+def _ease(u: float) -> float:
+    u = min(max(u, 0.0), 1.0)
+    return u * u * (3 - 2 * u)
+
+
+def _move_world(request: StudioCompositeRequest, move: CameraMove) -> Image.Image:
+    """The whole studio with the topic medium behind the cut-out wall."""
+    manifest = request.manifest
+    with Image.open(manifest.asset_path(move.world)) as source:
+        world = source.convert("RGBA")
+    base = Image.new("RGBA", world.size, (8, 14, 24, 255))
+    media = request.display_media
+    if media is not None:
+        wall = move.wall
+        with Image.open(media.path) as source:
+            topic = source.convert("RGB")
+        size = (wall.width, wall.height)
+        if media.fit_mode == FIT_CONTAIN:
+            fitted = ImageOps.pad(topic, size, Image.Resampling.LANCZOS, color=(8, 14, 24))
+        else:
+            fitted = ImageOps.fit(
+                topic, size, Image.Resampling.LANCZOS, centering=media.focus_point
+            )
+        base.paste(fitted, (wall.x, wall.y))
+    base.alpha_composite(world)
+    return base.convert("RGB")
+
+
+def _presenter_decoder(clip: str, scale: float, fps: int) -> tuple[list[str], tuple[int, int]]:
+    streams = [s for s in _ffprobe_streams(clip) if s.get("codec_type") == "video"]
+    if not streams:
+        raise StudioCompositeError(f"No video stream in {clip}")
+    width = max(2, round(int(streams[0].get("width") or 0) * scale / 2) * 2)
+    height = max(2, round(int(streams[0].get("height") or 0) * scale / 2) * 2)
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", *_avatar_input_args(clip)]
+    cmd += ["-vf", f"fps={_num(fps)},scale={width}:{height}:flags=bicubic"]
+    cmd += ["-f", "rawvideo", "-pix_fmt", "rgba", "-"]
+    return cmd, (width, height)
+
+
+def _render_camera_move(
+    request: StudioCompositeRequest,
+    move: CameraMove,
+    duration: float,
+    timeout_seconds: int,
+) -> None:
+    """Fly from the wide studio onto the medium shot, then hold it.
+
+    Rendered frame by frame because the presenter grows faster than the wall
+    behind her (parallax) and the wall drifts out of focus; an ffmpeg graph of
+    per-frame perspective filters needs minutes and gigabytes on the Pi. The
+    camera samples sub-pixel, and once it has arrived the background is reused.
+    """
+    manifest = request.manifest
+    width, height, fps = manifest.width, manifest.height, manifest.fps
+    presenter = manifest.presenter
+    end = move.end
+    anchor_x = end.x + presenter.anchor_x * end.width / width
+    anchor_y = end.y + presenter.anchor_y * end.height / height
+    world = _move_world(request, move)
+    decode_cmd, (clip_w, clip_h) = _presenter_decoder(
+        str(request.avatar_clip), presenter.scale, fps
+    )
+    frame_bytes = clip_w * clip_h * 4
+    total = max(1, round(duration * fps))
+    move_frames = max(1.0, move.seconds * fps)
+    deadline = time.monotonic() + timeout_seconds
+
+    def camera(u: float) -> tuple[float, float, float, float]:
+        x = move.start.x + (end.x - move.start.x) * u
+        y = move.start.y + (end.y - move.start.y) * u
+        w = move.start.width + (end.width - move.start.width) * u
+        h = move.start.height + (end.height - move.start.height) * u
+        return x, y, w, h
+
+    def background(u: float) -> Image.Image:
+        x, y, w, h = camera(u)
+        frame = world.transform(
+            (width, height),
+            Image.Transform.EXTENT,
+            (x, y, x + w, y + h),
+            Image.Resampling.BILINEAR,
+        )
+        if move.focus_blur * u > 0.2:
+            frame = frame.filter(ImageFilter.GaussianBlur(move.focus_blur * u))
+        return frame
+
+    with tempfile.TemporaryFile() as encode_log, tempfile.TemporaryFile() as decode_log:
+        decoder = subprocess.Popen(decode_cmd, stdout=subprocess.PIPE, stderr=decode_log)
+        encoder = subprocess.Popen(
+            build_move_encode_command(request, duration),
+            stdin=subprocess.PIPE,
+            stderr=encode_log,
+        )
+        try:
+            held_background = None
+            pres = None
+            for n in range(total):
+                if time.monotonic() > deadline:
+                    raise StudioCompositeError(f"Camera move timed out after {timeout_seconds}s")
+                buffer = decoder.stdout.read(frame_bytes) if decoder.stdout else b""
+                if len(buffer) == frame_bytes:
+                    pres = Image.frombuffer("RGBA", (clip_w, clip_h), buffer, "raw", "RGBA", 0, 1)
+                elif pres is None:
+                    raise StudioCompositeError(
+                        f"Avatar clip {request.avatar_clip} yielded no frame"
+                    )
+                # A clip shorter than the narration keeps its last frame, as in the plain shot.
+                u = _ease(n / move_frames)
+                if u >= 1.0:
+                    if held_background is None:
+                        held_background = background(1.0)
+                    frame = held_background.copy()
+                else:
+                    frame = background(u)
+                x, y, w, h = camera(u)
+                relative = (end.width / w) ** (1.0 + move.parallax)
+                shown = pres
+                if abs(relative - 1.0) > 1e-4:
+                    size = (max(2, round(clip_w * relative)), max(2, round(clip_h * relative)))
+                    shown = pres.resize(size, Image.Resampling.BILINEAR)
+                left = (anchor_x - x) / w * width - shown.width / 2
+                top = (anchor_y - y) / h * height - shown.height
+                frame.paste(shown, (round(left), round(top)), shown)
+                encoder.stdin.write(frame.tobytes())
+            encoder.stdin.close()
+            returncode = encoder.wait(timeout=max(1, deadline - time.monotonic()))
+        except (BrokenPipeError, subprocess.TimeoutExpired, StudioCompositeError) as exc:
+            encoder.kill()
+            encoder.wait()
+            encode_log.seek(0)
+            detail = encode_log.read().decode("utf-8", "replace").strip()[-800:]
+            raise StudioCompositeError(
+                f"Camera move failed for scene {request.scene_id or '?'}: {exc} {detail}"
+            ) from exc
+        finally:
+            decoder.kill()
+            decoder.wait()
+        if returncode != 0:
+            encode_log.seek(0)
+            detail = encode_log.read().decode("utf-8", "replace").strip()[-800:]
+            raise StudioCompositeError(
+                f"Camera move encode failed for scene {request.scene_id or '?'} "
+                f"(exit {returncode}): {detail}"
+            )
+
+
 def _validate_output(path: Path, request: StudioCompositeRequest, duration: float) -> float:
     """Refuse a result that is empty, truncated, silent or the wrong size."""
     if not path.exists() or path.stat().st_size == 0:
@@ -565,7 +775,8 @@ def composite_studio_scene(
             f"Narration {request.audio_path} has no usable duration ({duration})"
         )
 
-    perspective_available = False if dry_run else has_perspective_filter()
+    move = camera_move_for(request)
+    perspective_available = False if dry_run or move else has_perspective_filter()
     # Written beside the target and moved into place only once it has passed
     # every check, so an interrupted run never leaves a half video that the
     # next run would treat as finished. The real suffix is kept because ffmpeg
@@ -582,9 +793,12 @@ def composite_studio_scene(
         duration_seconds=request.duration_seconds,
         template_id=request.template_id,
     )
-    cmd, used_perspective = build_composite_command(
-        build_request, duration, perspective_available=perspective_available
-    )
+    if move is not None:
+        cmd, used_perspective = build_move_encode_command(build_request, duration), False
+    else:
+        cmd, used_perspective = build_composite_command(
+            build_request, duration, perspective_available=perspective_available
+        )
 
     if dry_run:
         return StudioCompositeResult(
@@ -599,19 +813,29 @@ def composite_studio_scene(
             used_fallback_media=bool(
                 request.display_media is not None and request.display_media.is_fallback
             ),
+            used_camera_move=move is not None,
             ffmpeg_command=cmd,
             dry_run=True,
         )
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     temp_path.unlink(missing_ok=True)
-    returncode, stderr = _run(cmd, timeout_seconds)
-    if returncode != 0:
-        temp_path.unlink(missing_ok=True)
-        raise StudioCompositeError(
-            f"Studio compositing failed for scene {request.scene_id or '?'} "
-            f"(exit {returncode}): {stderr.strip()[-800:]}"
-        )
+    if move is not None:
+        try:
+            _render_camera_move(build_request, move, duration, timeout_seconds)
+        except (StudioCompositeError, OSError) as exc:
+            temp_path.unlink(missing_ok=True)
+            if isinstance(exc, StudioCompositeError):
+                raise
+            raise StudioCompositeError(f"Camera move failed: {exc}") from exc
+    else:
+        returncode, stderr = _run(cmd, timeout_seconds)
+        if returncode != 0:
+            temp_path.unlink(missing_ok=True)
+            raise StudioCompositeError(
+                f"Studio compositing failed for scene {request.scene_id or '?'} "
+                f"(exit {returncode}): {stderr.strip()[-800:]}"
+            )
 
     try:
         actual_duration = _validate_output(temp_path, request, duration)
@@ -638,5 +862,6 @@ def composite_studio_scene(
         used_fallback_media=bool(
             request.display_media is not None and request.display_media.is_fallback
         ),
+        used_camera_move=move is not None,
         ffmpeg_command=cmd,
     )

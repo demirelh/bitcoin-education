@@ -149,6 +149,24 @@ class Camera:
 
 
 @dataclass(frozen=True)
+class CameraMove:
+    """A camera travelling through the wider studio onto the medium shot.
+
+    Rectangles are pixels of ``world``: the whole studio photo with the wall cut
+    out. ``end`` is where the regular medium shot (the manifest frame) sits in it,
+    ``wall`` is the area the topic medium fills behind the cut-out.
+    """
+
+    world: StudioAsset
+    wall: Rect
+    start: Rect
+    end: Rect
+    seconds: float = 3.2
+    parallax: float = 0.3
+    focus_blur: float = 2.6
+
+
+@dataclass(frozen=True)
 class SafeAreas:
     """Strips of the frame that belong to text and must not be covered."""
 
@@ -181,6 +199,7 @@ class StudioManifest:
     occlusion_mask: StudioAsset | None = None
     fallback_display_media: StudioAsset | None = None
     cameras: dict[str, Camera] = field(default_factory=dict)
+    moves: dict[str, CameraMove] = field(default_factory=dict)
     placeholder: bool = False
     provenance: dict = field(default_factory=dict)
     base_dir: Path = field(default=Path("."), compare=False)
@@ -199,6 +218,7 @@ class StudioManifest:
             self.foreground_layer,
             self.occlusion_mask,
             self.fallback_display_media,
+            *(move.world for _, move in sorted(self.moves.items())),
         ]
         return [asset for asset in candidates if asset is not None]
 
@@ -408,6 +428,41 @@ def _parse_cameras(data, frame: Rect) -> dict[str, Camera]:
     return cameras
 
 
+def _parse_moves(data, frame: Rect) -> dict[str, CameraMove]:
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise StudioManifestError("moves must be an object keyed by scene template")
+    moves = {}
+    for template_id, raw in data.items():
+        context = f"moves.{template_id}"
+        if not isinstance(raw, dict):
+            raise StudioManifestError(f"{context} must be an object")
+        world = _parse_asset(
+            _require(raw, "world", context), f"{context}.world", allowed_kinds=(ASSET_KIND_IMAGE,)
+        )
+        rects = {
+            name: _parse_rect(_require(raw, name, context), f"{context}.{name}")
+            for name in ("wall", "start", "end")
+        }
+        for name in ("start", "end"):
+            rect = rects[name]
+            if abs(rect.width * frame.height - rect.height * frame.width) > (
+                0.01 * rect.width * frame.height
+            ):
+                raise StudioManifestError(f"{context}.{name} must keep the frame's aspect ratio")
+        limits = {"seconds": (0.5, 10.0, 3.2), "parallax": (0.0, 1.0, 0.3)}
+        limits["focus_blur"] = (0.0, 8.0, 2.6)
+        values = {}
+        for name, (low, high, default) in limits.items():
+            value = _as_float(raw.get(name, default), f"{context}.{name}")
+            if not low <= value <= high:
+                raise StudioManifestError(f"{context}.{name} must be within {low}..{high}")
+            values[name] = value
+        moves[str(template_id)] = CameraMove(world=world, **rects, **values)
+    return moves
+
+
 def _parse_safe_areas(data, frame: Rect) -> SafeAreas:
     if not isinstance(data, dict):
         raise StudioManifestError("safe_areas must be an object")
@@ -479,6 +534,7 @@ def parse_studio_manifest(data: dict, base_dir: str | Path) -> StudioManifest:
         logo_zone=logo_zone,
         safe_areas=safe_areas,
         cameras=_parse_cameras(data.get("cameras"), frame),
+        moves=_parse_moves(data.get("moves"), frame),
         placeholder=bool(data.get("placeholder", False)),
         provenance=dict(data.get("provenance") or {}),
         base_dir=Path(base_dir),
@@ -588,6 +644,30 @@ def studio_readiness_problems(manifest: StudioManifest) -> list[str]:
             f"studio_version {manifest.studio_version!r} is a placeholder version"
         )
 
+    for template_id, move in sorted(manifest.moves.items()):
+        problems.extend(_move_problems(manifest, template_id, move))
+
+    return problems
+
+
+def _move_problems(manifest: StudioManifest, template_id: str, move: CameraMove) -> list[str]:
+    try:
+        path = manifest.asset_path(move.world)
+        if not path.is_file():
+            return []
+        from PIL import Image
+
+        with Image.open(path) as image:
+            size, mode = image.size, image.mode
+    except Exception as exc:  # noqa: BLE001 - reported, not raised
+        return [f"Camera move {template_id}: world image unreadable: {exc}"]
+    problems = []
+    if mode not in ("RGBA", "LA"):
+        problems.append(f"Camera move {template_id}: world image has no cut-out (alpha) wall")
+    for name in ("wall", "start", "end"):
+        rect = getattr(move, name)
+        if rect.right > size[0] or rect.bottom > size[1]:
+            problems.append(f"Camera move {template_id}: {name} lies outside the world image")
     return problems
 
 
@@ -625,6 +705,8 @@ def studio_content_hash(manifest: StudioManifest) -> str:
     }
     if manifest.cameras:
         relevant["cameras"] = {k: asdict(v) for k, v in sorted(manifest.cameras.items())}
+    if manifest.moves:
+        relevant["moves"] = {k: asdict(v) for k, v in sorted(manifest.moves.items())}
     return hashlib.sha256(
         json.dumps(relevant, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")
     ).hexdigest()

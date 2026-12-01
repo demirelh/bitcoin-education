@@ -4,12 +4,18 @@ This directory holds one *version* of the ALMANYA24 studio: the wall the
 presenter stands in front of, the monitor that carries the evening's topic
 media, the desk in front of her, and the geometry that says where all of it is.
 
-**There is no `manifest.json` here, and that is deliberate.** The only file is
-`manifest.example.json`. Asset phase 1 — producing the actual studio artwork —
-has not happened. A `manifest.json` in this directory is read by the pipeline as
-a statement that the studio exists; writing one now would make missing artwork
-look like present artwork and would fail somewhere deep inside ffmpeg instead of
-at the door.
+**There is no `manifest.json` here, and that is deliberate.** A
+`manifest.json` in this directory is read by the pipeline as a statement that
+the studio exists, and its files then become part of every tagesschau render
+fingerprint — even with the presenter switched off. Renaming it in would ask
+already approved episodes for a re-render.
+
+The finished studio is therefore shipped as `manifest.candidate.json`: an LED
+wall studio built from one generated studio photo (`src/studio_photo.jpg`) by
+`src/build_studio.py`. The builder writes the medium-shot plate and wall layer,
+the cut-out `plate/world.webp` for the opening camera move, and the candidate
+manifest with every asset's `sha256`. It passes the readiness check. Rename it to
+`manifest.json` only together with switching the presenter on (the pilot).
 
 ## Making the studio real
 
@@ -46,7 +52,24 @@ start. That is the intended behaviour.
 | `fallback_display_media` | Shown when a scene has no topic medium. Without it the studio is not ready. |
 | `logo_zone` | Where the channel logo sits. |
 | `safe_areas` | `lower_third`, `ticker`, `subtitle`. The display zone may not overlap any of them. |
+| `cameras` | Optional virtual cameras keyed by scene template: a `crop` of the frame, a slow `push`, `display` false for an empty wall. |
+| `moves` | Optional camera moves keyed by scene template (see below). |
 | `provenance` | Free-form record of where the assets came from and what the rights situation is. |
+
+## The opening camera move
+
+`moves.studio_opening_wide` flies from the wide studio onto the medium shot
+while the presenter waits, then holds the medium shot for the rest of the scene.
+All rectangles are pixels of `world`, the whole studio with the wall cut out
+(alpha); `end` is where the manifest frame sits in it and `wall` is the area the
+topic picture fills behind the cut-out. `seconds` is the length of the move,
+`parallax` how much faster the presenter grows than the wall (she stands in
+front of it), `focus_blur` the background softness reached on arrival.
+
+The compositor renders this scene frame by frame with Pillow (sub-pixel
+camera, eased) and encodes it with the narration as the only audio. An ffmpeg
+graph of per-frame perspective filters needs minutes and gigabytes on the Pi.
+A scene whose wall medium is a video keeps the plain medium shot.
 
 ## Rules the loader enforces
 

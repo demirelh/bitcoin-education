@@ -446,6 +446,7 @@ class TestContentHash:
                     "studio_anchor_medium": {"crop": {"x": 0, "y": 0, "width": 1600, "height": 900}}
                 }
             ),
+            lambda d: d.update(moves={"studio_opening_wide": _move()}),
         ],
     )
     def test_every_visible_change_changes_the_hash(self, tmp_path, mutate):
@@ -463,6 +464,97 @@ class TestContentHash:
         renamed = load_studio_manifest(_write_studio(tmp_path / "renamed", renamed_data))
 
         assert studio_content_hash(base) == studio_content_hash(renamed)
+
+
+def _move(**overrides) -> dict:
+    move = {
+        "world": {"path": "plate/world.png", "kind": "image"},
+        "wall": {"x": 0, "y": 0, "width": 3200, "height": 1100},
+        "start": {"x": 0, "y": 0, "width": 3200, "height": 1800},
+        "end": {"x": 640, "y": 360, "width": 1920, "height": 1080},
+    }
+    move.update(overrides)
+    return move
+
+
+def _write_world(studio: Path, size=(3200, 1800), mode="RGBA") -> None:
+    from PIL import Image
+
+    target = studio / "plate" / "world.png"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    Image.new(mode, size).save(target)
+
+
+class TestMoves:
+    def test_moves_are_optional(self, tmp_path):
+        manifest = load_studio_manifest(_write_studio(tmp_path, _valid_manifest()))
+
+        assert manifest.moves == {}
+
+    def test_a_move_is_parsed_and_its_world_is_a_studio_asset(self, tmp_path):
+        data = _valid_manifest()
+        data["moves"] = {"studio_opening_wide": _move(seconds=2.5)}
+
+        manifest = load_studio_manifest(_write_studio(tmp_path, data))
+
+        move = manifest.moves["studio_opening_wide"]
+        assert move.end == Rect(640, 360, 1920, 1080)
+        assert move.seconds == 2.5
+        assert move.parallax == 0.3
+        assert "plate/world.png" in [asset.path for asset in manifest.assets()]
+
+    @pytest.mark.parametrize(
+        "overrides, message",
+        [
+            ({"start": {"x": 0, "y": 0, "width": 3200, "height": 1000}}, "aspect ratio"),
+            ({"seconds": 30}, "seconds"),
+            ({"parallax": -1}, "parallax"),
+            ({"world": {"path": "plate/world.mp4", "kind": "video"}}, "kind"),
+            ({"world": "../outside.png"}, "escapes|Unsafe"),
+        ],
+    )
+    def test_an_unusable_move_is_refused(self, tmp_path, overrides, message):
+        data = _valid_manifest()
+        data["moves"] = {"studio_opening_wide": _move(**overrides)}
+
+        with pytest.raises(StudioManifestError, match=message):
+            load_studio_manifest(_write_studio(tmp_path, data))
+
+    def test_a_ready_world_passes(self, tmp_path):
+        data = _valid_manifest()
+        data["moves"] = {"studio_opening_wide": _move()}
+        path = _write_studio(tmp_path, data)
+        _write_world(path.parent)
+
+        assert studio_readiness_problems(load_studio_manifest(path)) == []
+
+    def test_a_world_without_a_cut_out_wall_or_too_small_is_not_ready(self, tmp_path):
+        data = _valid_manifest()
+        data["moves"] = {"studio_opening_wide": _move()}
+        path = _write_studio(tmp_path, data)
+        _write_world(path.parent, size=(2000, 1200), mode="RGB")
+
+        problems = studio_readiness_problems(load_studio_manifest(path))
+
+        assert any("no cut-out" in problem for problem in problems)
+        assert any("start lies outside" in problem for problem in problems)
+
+
+class TestShippedStudio:
+    CANDIDATE = EXAMPLE_MANIFEST.parent / "manifest.candidate.json"
+
+    def test_the_candidate_studio_is_complete_and_ready(self):
+        manifest = load_studio_manifest(self.CANDIDATE)
+
+        assert studio_readiness_problems(manifest) == []
+        assert manifest.alpha_mode == "alpha_webm"
+        assert "studio_opening_wide" in manifest.moves
+
+    def test_its_medium_shot_is_where_the_opening_move_ends(self):
+        manifest = load_studio_manifest(self.CANDIDATE)
+        move = manifest.moves["studio_opening_wide"]
+
+        assert (move.end.width, move.end.height) == (manifest.width, manifest.height)
 
 
 class TestRect:

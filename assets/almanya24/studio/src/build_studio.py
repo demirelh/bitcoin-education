@@ -1,0 +1,160 @@
+"""Build the studio layers and manifest.candidate.json from the studio photo.
+
+Run from the repository root after changing ``src/studio_photo.jpg`` or the
+geometry below:  .venv/bin/python assets/almanya24/studio/src/build_studio.py
+Needs numpy (asset tool only, not a pipeline dependency). The candidate becomes
+the live studio only when renamed to manifest.json (see ../README.md).
+"""
+
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageFilter
+
+STUDIO = Path(__file__).resolve().parents[1]
+WORLD_SCALE = 1.2  # the medium shot is 1:1 pixels of the world
+MEDIUM = (840, 276, 1920, 1080)  # regular presenter shot, world pixels
+OPENING_START = (360, 0, 2411, 1356)  # first frame of the opening camera move
+PLATE_BLUR = 3.0
+SEAM_COLOR = (8, 14, 24)
+SEAM_STRENGTH = 0.45  # the tagesschau wall shows its picture almost seamlessly
+
+
+def _close(mask: np.ndarray, size: int = 9) -> np.ndarray:
+    image = Image.fromarray((mask * 255).astype(np.uint8))
+    image = image.filter(ImageFilter.MaxFilter(size)).filter(ImageFilter.MinFilter(size))
+    return np.asarray(image) > 127
+
+
+def wall_mask(rgb: np.ndarray) -> np.ndarray:
+    """The bright blue LED wall: its top and base are smooth curves."""
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    lum = 0.299 * r + 0.587 * g + 0.114 * b
+    raw = _close((b > r + 18) & (lum > 95))
+    started = np.cumsum(raw, axis=0) > 0
+    run = np.cumprod(np.where(started, raw, True), axis=0).astype(bool) & started
+    cols = np.arange(raw.shape[1])
+    tops = np.array([np.argmax(run[:, c]) if run[:, c].any() else -1 for c in cols])
+    bases = np.array([np.where(run[:, c])[0].max() if run[:, c].any() else -1 for c in cols])
+    good = bases > 0
+    # Light streaks break the run in some columns, so fit the curves on the
+    # intact ones and apply them everywhere.
+    fit = np.polyfit(cols[good], bases[good], 2)
+    residual = np.abs(np.polyval(fit, cols[good]) - bases[good])
+    keep = residual < np.percentile(residual, 60)
+    fit_base = np.polyfit(cols[good][keep], bases[good][keep], 2)
+    fit_top = np.polyfit(cols[good][keep], tops[good][keep], 2)
+    rows = np.arange(raw.shape[0])[:, None]
+    return (
+        (rows >= np.polyval(fit_top, cols)[None, :])
+        & (rows <= np.polyval(fit_base, cols)[None, :])
+        & good[None, :]
+    )
+
+
+def build_world(photo: Image.Image) -> tuple[Image.Image, tuple[int, int, int, int]]:
+    """The whole studio with the wall cut out, its seams kept as dark lines."""
+    rgb = np.asarray(photo).astype(np.float32)
+    wall = wall_mask(rgb)
+    lum = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
+    surround = ImageFilter.GaussianBlur(22 * WORLD_SCALE)
+    local = np.asarray(Image.fromarray(lum.astype(np.uint8)).filter(surround)).astype(np.float32)
+    seam = np.clip((local - lum) / (local + 1e-3) * 4.0, 0, 1)
+    alpha = np.where(wall, np.clip(seam * SEAM_STRENGTH + 0.03, 0, 1), 1.0)
+    colour = np.where(wall[..., None], np.array(SEAM_COLOR, np.float32), rgb)
+    world = Image.fromarray(colour.clip(0, 255).astype(np.uint8)).convert("RGBA")
+    alpha_image = Image.fromarray((alpha * 255).astype(np.uint8))
+    world.putalpha(alpha_image.filter(ImageFilter.GaussianBlur(1.0)))
+    ys, xs = np.nonzero(wall)
+    box = (int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1))
+    return world, box
+
+
+def _crop(image: Image.Image, rect: tuple[int, int, int, int]) -> Image.Image:
+    x, y, w, h = rect
+    return image.crop((x, y, x + w, y + h))
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _rect(rect: tuple[int, int, int, int]) -> dict:
+    return dict(zip(("x", "y", "width", "height"), rect, strict=True))
+
+
+def main() -> None:
+    source = Image.open(STUDIO / "src" / "studio_photo.jpg").convert("RGB")
+    size = (round(source.width * WORLD_SCALE), round(source.height * WORLD_SCALE))
+    photo = source.resize(size, Image.Resampling.LANCZOS)
+    world, wall_box = build_world(photo)
+
+    plate = _crop(photo, MEDIUM).filter(ImageFilter.GaussianBlur(PLATE_BLUR))
+    cut = _crop(world, MEDIUM)
+    set_layer = Image.new("RGBA", cut.size, SEAM_COLOR + (255,))
+    opaque = cut.getchannel("A").point(lambda v: 255 if v > 250 else 0)
+    set_layer.paste(plate, mask=opaque)
+    set_layer.putalpha(cut.getchannel("A").filter(ImageFilter.GaussianBlur(1.5)))
+
+    files = {
+        "world": ("plate/world.webp", world),
+        "background": ("plate/wall.webp", plate),
+        "shadow_layer": ("layers/set_medium.webp", set_layer),
+    }
+    for relative, image in files.values():
+        image.save(STUDIO / relative, quality=92, method=4)
+
+    def asset(relative: str) -> dict:
+        return {"path": relative, "kind": "image", "sha256": _sha256(STUDIO / relative)}
+
+    manifest = {
+        "schema_version": 1,
+        "studio_version": "1.0.0",
+        "asset_version": "1.0.0",
+        "name": "ALMANYA24 Studio (LED wall, Shirley medium shot)",
+        "width": 1920,
+        "height": 1080,
+        "fps": 25,
+        "alpha_mode": "alpha_webm",
+        "background": asset(files["background"][0]),
+        "display_zone": {
+            "zone_id": "media_wall",
+            "rect": _rect((0, 0, 1920, 860)),
+            "fit_mode": "cover",
+            "presenter_free": False,
+        },
+        "presenter": {"anchor_x": 1430, "anchor_y": 1080, "scale": 0.92},
+        "shadow_layer": asset(files["shadow_layer"][0]),
+        "fallback_display_media": asset("fallback/neutral.webp"),
+        "moves": {
+            "studio_opening_wide": {
+                "world": asset(files["world"][0]),
+                "wall": _rect(wall_box),
+                "start": _rect(OPENING_START),
+                "end": _rect(MEDIUM),
+                "seconds": 3.2,
+                "parallax": 0.3,
+                "focus_blur": 2.6,
+            }
+        },
+        "logo_zone": _rect((60, 930, 260, 56)),
+        "safe_areas": {
+            "lower_third": _rect((60, 900, 1000, 110)),
+            "ticker": _rect((0, 1030, 1920, 50)),
+            "subtitle": _rect((240, 900, 800, 40)),
+        },
+        "provenance": {
+            "source": "AI-generated studio photo (Ideogram V2, upscaled x2), 2026-12-01",
+            "builder": "src/build_studio.py",
+            "rights": "generated with the project's own Ideogram account; no third-party footage",
+        },
+    }
+    text = json.dumps(manifest, indent=2) + "\n"
+    (STUDIO / "manifest.candidate.json").write_text(text, encoding="utf-8")
+    print(json.dumps({"world": world.size, "wall": wall_box}))
+
+
+if __name__ == "__main__":
+    main()

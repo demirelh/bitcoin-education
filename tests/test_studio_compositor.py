@@ -26,6 +26,7 @@ from btcedu.services.studio_compositor import (
     StudioCompositeRequest,
     _pix_fmt_has_alpha,
     build_composite_command,
+    camera_move_for,
     composite_studio_scene,
     probe_duration,
     probe_has_alpha,
@@ -770,3 +771,87 @@ class TestRealCompositing:
                     output_path=str(tmp_path / "x.mp4"),
                 )
             )
+
+
+OPENING = "studio_opening_wide"
+# World 480x270: the wall (top 120 rows) is cut out, the rest is grey floor.
+MOVE = {
+    "world": {"path": "plate/world.png", "kind": "image"},
+    "wall": {"x": 0, "y": 0, "width": 480, "height": 120},
+    "start": {"x": 0, "y": 0, "width": 480, "height": 270},
+    "end": {"x": 80, "y": 45, "width": 320, "height": 180},
+    "seconds": 0.5,
+}
+
+
+def _move_studio(media) -> object:
+    from PIL import Image
+
+    world = Image.new("RGBA", (480, 270), (128, 128, 128, 255))
+    world.paste((0, 0, 0, 0), (0, 0, 480, 120))
+    world.save(media["studio"] / "plate" / "world.png")
+    return _manifest(media["studio"], moves={OPENING: MOVE})
+
+
+class TestCameraMove:
+    def _request(self, media, tmp_path, **kwargs):
+        defaults = {
+            "manifest": _move_studio(media),
+            "audio_path": media["narration"],
+            "output_path": str(tmp_path / "opening.mp4"),
+            "scene_id": "opening",
+            "avatar_clip": media["avatar_alpha"],
+            "display_media": DisplayMedia(path=str(media["episode"] / "topic_wide.png")),
+            "template_id": OPENING,
+        }
+        defaults.update(kwargs)
+        return StudioCompositeRequest(**defaults)
+
+    def test_only_the_template_with_a_move_gets_one(self, media, tmp_path):
+        assert camera_move_for(self._request(media, tmp_path)) is not None
+        assert camera_move_for(self._request(media, tmp_path, template_id="other")) is None
+        assert camera_move_for(self._request(media, tmp_path, avatar_clip=None)) is None
+
+    def test_a_moving_wall_medium_keeps_the_plain_shot(self, media, tmp_path):
+        clip = DisplayMedia(path=str(media["episode"] / "topic_clip.mp4"), kind="video")
+
+        assert camera_move_for(self._request(media, tmp_path, display_media=clip)) is None
+
+    def test_dry_run_maps_only_the_narration(self, media, tmp_path):
+        result = composite_studio_scene(self._request(media, tmp_path), dry_run=True)
+
+        assert result.used_camera_move
+        cmd = result.ffmpeg_command
+        assert cmd[cmd.index("-i") + 1] == "-"
+        assert cmd[cmd.index("-map", cmd.index("-map") + 1) + 1] == "1:a:0"
+        assert not Path(result.output_path).exists()
+
+    def test_the_camera_travels_onto_the_medium_shot(self, media, tmp_path):
+        result = composite_studio_scene(self._request(media, tmp_path))
+
+        assert result.used_camera_move
+        probe = _probe(result.output_path)
+        video = next(s for s in probe["streams"] if s["codec_type"] == "video")
+        assert (video["width"], video["height"]) == (WIDTH, HEIGHT)
+        assert [s["codec_type"] for s in probe["streams"]].count("audio") == 1
+        assert abs(float(probe["format"]["duration"]) - NARRATION_SECONDS) < 0.35
+
+        def frame(at: float) -> bytes:
+            return subprocess.run(
+                [FFMPEG, "-v", "error", "-ss", str(at), "-i", result.output_path,
+                 "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                capture_output=True, timeout=120, check=True,
+            ).stdout
+
+        def pixel(data: bytes, x: int, y: int) -> tuple:
+            offset = (y * WIDTH + x) * 3
+            return tuple(data[offset : offset + 3])
+
+        first, last = frame(0.0), frame(1.2)
+        # At the end she stands on the manifest anchor (70, 180) at full size;
+        # at the start she is smaller and further right, so that spot is floor.
+        assert pixel(last, 70, 150)[0] > 150 and pixel(last, 70, 150)[1] < 90
+        assert pixel(first, 70, 150)[0] < 150
+        # The topic medium shows through the cut-out wall.
+        top = pixel(last, 300, 20)
+        assert top[1] > top[0] and top[1] > top[2]

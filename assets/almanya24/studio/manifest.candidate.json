@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "studio_version": "1.0.0",
+  "asset_version": "1.0.0",
+  "name": "ALMANYA24 Studio (LED wall, Shirley medium shot)",
+  "width": 1920,
+  "height": 1080,
+  "fps": 25,
+  "alpha_mode": "alpha_webm",
+  "background": {
+    "path": "plate/wall.webp",
+    "kind": "image",
+    "sha256": "e0e63a11244f42cc8a9bde1cbf5ffb5071138b8e1c95918592a2ea467163e274"
+  },
+  "display_zone": {
+    "zone_id": "media_wall",
+    "rect": {
+      "x": 0,
+      "y": 0,
+      "width": 1920,
+      "height": 860
+    },
+    "fit_mode": "cover",
+    "presenter_free": false
+  },
+  "presenter": {
+    "anchor_x": 1430,
+    "anchor_y": 1080,
+    "scale": 0.92
+  },
+  "shadow_layer": {
+    "path": "layers/set_medium.webp",
+    "kind": "image",
+    "sha256": "8ef66ecc3834f8fa5fc69edd7199b72b671053eb3404beacc233cb7b9d59538a"
+  },
+  "fallback_display_media": {
+    "path": "fallback/neutral.webp",
+    "kind": "image",
+    "sha256": "17b3209b757ee06103cd51f038e8a96af1cc35cc58b15cef199a66d0f85cb6f1"
+  },
+  "moves": {
+    "studio_opening_wide": {
+      "world": {
+        "path": "plate/world.webp",
+        "kind": "image",
+        "sha256": "a708ec2faf001ff92bc73c59d6766377923138cc8c4682fb4a55fb1e0356c0bb"
+      },
+      "wall": {
+        "x": 0,
+        "y": 0,
+        "width": 3149,
+        "height": 1130
+      },
+      "start": {
+        "x": 360,
+        "y": 0,
+        "width": 2411,
+        "height": 1356
+      },
+      "end": {
+        "x": 840,
+        "y": 276,
+        "width": 1920,
+        "height": 1080
+      },
+      "seconds": 3.2,
+      "parallax": 0.3,
+      "focus_blur": 2.6
+    }
+  },
+  "logo_zone": {
+    "x": 60,
+    "y": 930,
+    "width": 260,
+    "height": 56
+  },
+  "safe_areas": {
+    "lower_third": {
+      "x": 60,
+      "y": 900,
+      "width": 1000,
+      "height": 110
+    },
+    "ticker": {
+      "x": 0,
+      "y": 1030,
+      "width": 1920,
+      "height": 50
+    },
+    "subtitle": {
+      "x": 240,
+      "y": 900,
+      "width": 800,
+      "height": 40
+    }
+  },
+  "provenance": {
+    "source": "AI-generated studio photo (Ideogram V2, upscaled x2), 2026-12-01",
+    "builder": "src/build_studio.py",
+    "rights": "generated with the project's own Ideogram account; no third-party footage"
+  }
+}

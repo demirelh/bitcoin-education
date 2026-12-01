@@ -164,7 +164,7 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 
 ### M3 – Avatar-Pilot
 
-- [x] **Du:** HeyGen-Zugang (Pro-Plan, Web) – Clips werden über die Weboberfläche bestellt (`anchor.submit_via: web`, `btcedu heygen-web-login|check|clip`); Look 1 = AI-Studio-Vorlage „Annie in Blue Suit“, Avatar III
+- [x] **Du:** HeyGen-Zugang (Pro-Plan, Web) – Clips werden über die Weboberfläche bestellt (`anchor.submit_via: web`, `btcedu heygen-web-login|check|clip`); Look 1 = Studio-Avatar „Shirley“ (Front, transparente WebM-Vorlage), Avatar III
 - [ ] **Agent:** Bereitschaftsprüfung und Rechte-Datei unterscheiden Stock-, Photo-Avatar und digitalen Zwilling (Growth-Plan Punkt 5); Profil `avatar_type` passend setzen
 Bildaufbau (Plan vom 01.12.): Moderatorin im Studio neben einer Bildwand mit Themenbild und
 Schlagwort, Zoom in die Wand → Vollbild-Material mit Sprecherstimme, zurück ins Studio. Das Studio
@@ -182,8 +182,16 @@ mehrere Kameras (lebendiger).
 - [x] **Agent:** Compositor im `opaque_mp4`-Modus: HeyGen-Clip unten, Bildwand darüber
 - [x] **Agent:** Kameras als Ausschnitt je Szenenvorlage (total/halbnah/nah) mit langsamer Fahrt
   (Manifest-Feld `cameras`: `crop` + `push`)
-- [ ] **Agent:** HeyGen-Vorlage mit Studio-Platte anlegen, Geometrie messen,
-  `assets/almanya24/studio/manifest.json` erzeugen, Testszene vom 30.11. rendern
+- [x] **Agent:** Studio aus einem generierten Studiofoto bauen (`src/build_studio.py`):
+  Platte, Wandebene, freigestellte Gesamtansicht, `manifest.candidate.json` (bereit laut
+  Prüfung); wird erst mit dem Pilot zu `manifest.json`, sonst ändern sich die
+  Render-Fingerabdrücke freigegebener Folgen
+- [x] **Agent:** Eröffnung als Kamerafahrt durchs Studio auf die Moderatorin (Manifest-Feld
+  `moves`: Tiefenwirkung, Schärfeverlagerung, eigener Bildpfad im Compositor)
+- [ ] **Agent:** Sprechpause (~2,5 s) vor dem ersten Satz der Eröffnung: Stille vor dem
+  HeyGen-Ton und vor dem Kapitelton, Szenendauer und Zeitleiste mitführen
+- [ ] **Agent:** Front- und Seitenkamera auf zwei HeyGen-Vorlagen abbilden (Shirley Front
+  `85355ebb…`, Seite `bb920e41…`)
 - [ ] **Agent:** ein HeyGen-Auftrag pro Sendung (Moderationsteile zu einer Tonspur, danach
   schneiden) statt 14 Einzelaufträge (≈ 1 h → ≈ 8 min)
 - [ ] **Agent:** Übergang Studio → Vollbild als Zoom in die Bildwand, Intro-/Outro-Sting,
@@ -325,6 +333,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-02 | Studio als Kandidat im Repo (`assets/almanya24/studio/`, WebP, ≈ 1,4 MB) samt Builder; Eröffnungs-Kamerafahrt im Compositor (`moves`, Pillow-Bildpfad, 10 s Szene ≈ 80 s auf dem Pi wie die normale Szene; reiner ffmpeg-Graph brauchte > 6 min und füllte den Speicher, abgebrochen). Wandfugen auf halbe Stärke (Vergleich tagesschau). 754 Studio-/Szenen-/Anker-Tests grün. |
 | 2026-12-01 | Moderatorin: Annie verworfen (wirkt künstlich), gewählt **Shirley** (gefilmter HeyGen-Studio-Avatar, stehend bis zum Knie, Avatar III). Vorlagen transparent: Front `85355ebb…`, Seite `bb920e41…` (je 1 Credit). Profil `look_01` = Shirley Front. Studio aus generiertem Studiofoto (Ideogram + Hochskalierung, ≈ 0,8 USD), Eröffnung als Kamerafahrt mit Tiefe und Schärfeverlagerung, Sprechbeginn nach 2,5 s Stille im HeyGen-Ton. Prototypen in `/tmp/a24`, noch nicht in der Pipeline. fal.ai-Guthaben (Flux) leer. |
 | 2026-12-01 | Studio gegen echtes tagesschau-Standbild geprüft (lokal, nicht veröffentlicht): dort füllt das Themenbild die ganze Wand hinter dem Sprecher, kein Monitor. Bisheriger Entwurf (Platte + Monitor + Zoom) verworfen. HeyGen-Web exportiert WebM mit Alpha (Test „TEMPLATE Annie transparent“ `5feb7e94…`, 1 Credit). Zwei Compositor-Fehler gefunden und behoben: WebM-Alpha ging beim Dekodieren verloren (schwarzer Kasten), Perspektive-Ecken in falscher Reihenfolge (verzerrtes Wandbild); beide mit Pixel- bzw. Graph-Test. |
 | 2026-12-01 | Avatar-Bildaufbau: Compositor legt im `opaque_mp4`-Modus den HeyGen-Clip unter die Bildwand (vorher hätte der Clip das Themenbild verdeckt); Studio-Manifest kennt virtuelle Kameras je Szenenvorlage (Ausschnitt + langsame Fahrt, subpixelgenau). Entwurf der Studio-Platte `assets/almanya24/studio/src/plate.html`, Probelauf total/halbnah/nah mit Annie. |

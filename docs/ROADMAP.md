@@ -175,7 +175,10 @@ Entscheidungen 01.12.: Annie bleibt vorerst (später leicht tauschbar), Stimme v
 mehrere Kameras (lebendiger).
 
 - [ ] **Agent:** Studio-Hintergrund im ALMANYA24-Design entwerfen (Platte + Bildwand, Marken-
-  farben, selbst gerendert) → **Du:** freigeben
+  farben, selbst gerendert) → **Du:** freigeben – *01.12.: Wunsch „wie tagesschau“ umgesetzt
+  (durchgehende LED-Wand, Themenbild rahmenlos mit Schlagzeile, Nah-Kamera ohne Wandbild);
+  Freigabe offen*
+- [ ] **Agent:** Wandgrafik pro Szene erzeugen (Themenbild + Schlagzeile als ein Bild)
 - [x] **Agent:** Compositor im `opaque_mp4`-Modus: HeyGen-Clip unten, Bildwand darüber
 - [x] **Agent:** Kameras als Ausschnitt je Szenenvorlage (total/halbnah/nah) mit langsamer Fahrt
   (Manifest-Feld `cameras`: `crop` + `push`)

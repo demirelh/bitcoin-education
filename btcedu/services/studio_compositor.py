@@ -347,7 +347,8 @@ def build_composite_command(
     current = "bg"
     used_perspective = False
 
-    if request.display_media is not None:
+    camera = manifest.cameras.get(request.template_id) if request.template_id else None
+    if request.display_media is not None and (camera is None or camera.display):
         zone = manifest.display_zone
         args += _input_args(
             request.display_media.path, request.display_media.kind, fps, duration
@@ -440,7 +441,6 @@ def build_composite_command(
         filters.append(f"[{current}][fg]overlay=0:0:format=auto[withfg]")
         current = "withfg"
 
-    camera = manifest.cameras.get(request.template_id) if request.template_id else None
     if camera is not None:
         framing = _camera_filter(camera, width, height, fps, duration, perspective_available)
         filters.append(f"[{current}]{framing}[cam]")

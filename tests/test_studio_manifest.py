@@ -414,6 +414,7 @@ class TestCameras:
             ({"crop": {"x": 400, "y": 300, "width": 1600, "height": 900}}, "inside the frame"),
             ({"crop": {"x": 0, "y": 0, "width": 1600, "height": 1000}}, "aspect ratio"),
             ({"crop": {"x": 0, "y": 0, "width": 1600, "height": 900}, "push": 0.5}, "push"),
+            ({"crop": {"x": 0, "y": 0, "width": 1600, "height": 900}, "display": 1}, "display"),
         ],
     )
     def test_an_unusable_camera_is_refused(self, tmp_path, camera, message):

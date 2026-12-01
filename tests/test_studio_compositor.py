@@ -450,6 +450,31 @@ class TestOpaqueFallbackPath:
         assert "crop=160:90:0:40" in graph("studio_anchor_return", False)
         assert "[cam]" not in graph("studio_opening_wide", True)
 
+    def test_a_close_camera_can_leave_the_wall_empty(self, tmp_path):
+        studio = tmp_path / "studio"
+        (studio / "plate").mkdir(parents=True)
+        (studio / "fallback").mkdir(parents=True)
+        data = _studio_data(alpha_mode=ALPHA_MODE_OPAQUE)
+        crop = {"x": 0, "y": 40, "width": 160, "height": 90}
+        data["cameras"] = {"studio_anchor_return": {"crop": crop, "display": False}}
+        (studio / "manifest.json").write_text(json.dumps(data), encoding="utf-8")
+        manifest = load_studio_manifest(studio / "manifest.json")
+
+        def inputs(template_id):
+            request = StudioCompositeRequest(
+                manifest=manifest,
+                audio_path=str(tmp_path / "n.mp3"),
+                output_path=str(tmp_path / "out.mp4"),
+                avatar_clip=str(tmp_path / "avatar.mp4"),
+                display_media=DisplayMedia(path=str(tmp_path / "topic.png")),
+                template_id=template_id,
+            )
+            cmd, _ = build_composite_command(request, 4.0, perspective_available=False)
+            return [cmd[i + 1] for i, arg in enumerate(cmd) if arg == "-i"]
+
+        assert str(tmp_path / "topic.png") not in inputs("studio_anchor_return")
+        assert str(tmp_path / "topic.png") in inputs("studio_anchor_medium")
+
     @needs_ffmpeg
     def test_an_opaque_clip_needs_no_alpha_in_opaque_mode(self, media, tmp_path):
         data = _studio_data(alpha_mode=ALPHA_MODE_OPAQUE)

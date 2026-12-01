@@ -1,37 +1,40 @@
 <!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="../../channel/style.css">
 <style>
-body{width:1920px;height:1080px;position:relative;
-  background:radial-gradient(ellipse 70% 60% at 45% 35%,#0b4f8c 0%,#063a6a 45%,#02213f 100%)}
-.panels{position:absolute;left:0;top:0;width:1920px;height:760px;
-  background:repeating-linear-gradient(90deg,rgba(255,255,255,.045) 0 2px,transparent 2px 160px)}
-.stripes{position:absolute;inset:0;
-  background:repeating-linear-gradient(115deg,rgba(255,255,255,.025) 0 2px,transparent 2px 46px)}
-.lamp{position:absolute;top:-120px;width:520px;height:300px;border-radius:50%;
-  background:radial-gradient(ellipse,rgba(160,210,255,.35) 0%,rgba(160,210,255,0) 70%)}
-.brand{position:absolute;left:90px;top:170px;font-weight:700;font-size:130px;letter-spacing:.04em;
-  color:rgba(255,255,255,.08);white-space:nowrap}
-.band{position:absolute;left:0;top:760px;width:1920px;height:10px;
-  background:linear-gradient(90deg,rgba(120,190,255,.15),rgba(170,220,255,.85) 50%,rgba(120,190,255,.15));
-  box-shadow:0 0 28px 6px rgba(120,190,255,.45)}
-.accent{position:absolute;left:0;top:756px;width:420px;height:18px;background:#e30a17;
-  box-shadow:0 0 24px 4px rgba(227,10,23,.5)}
-.floor{position:absolute;left:0;top:770px;width:1920px;height:310px;
-  background:linear-gradient(180deg,#0a3866 0%,#041d38 55%,#020f20 100%)}
-.reflect{position:absolute;left:0;top:772px;width:1920px;height:120px;
-  background:linear-gradient(180deg,rgba(140,200,255,.18),rgba(140,200,255,0))}
-/* display wall: rect x=960 y=230 w=760 h=428 (inner screen) */
-.bezel{position:absolute;left:944px;top:214px;width:792px;height:460px;border-radius:6px;
-  background:linear-gradient(180deg,#1c2c3e,#0c1622);
-  box-shadow:0 0 0 2px rgba(170,220,255,.35),0 0 60px 10px rgba(80,160,255,.35),0 30px 60px rgba(0,0,0,.55)}
-.screen{position:absolute;left:960px;top:230px;width:760px;height:428px;background:#061426}
-.wallbar{position:absolute;left:944px;top:686px;width:792px;height:8px;background:#e30a17}
+/* Full-width LED video wall in the style of a German evening news studio.
+   Topic image zone on the wall: x=1000 y=170 w=800 h=450; headline band below it. */
+body{width:1920px;height:1080px;position:relative;overflow:hidden;background:#02142b}
+.wall{position:absolute;inset:0;
+  background:
+    radial-gradient(ellipse 55% 45% at 70% 38%,rgba(60,140,230,.55) 0%,rgba(60,140,230,0) 70%),
+    radial-gradient(ellipse 40% 50% at 22% 45%,rgba(40,110,200,.45) 0%,rgba(40,110,200,0) 70%),
+    linear-gradient(180deg,#0a3b78 0%,#08306a 45%,#041d44 78%,#020f24 100%)}
+.arc{position:absolute;left:-300px;top:-640px;width:2520px;height:1400px;border-radius:50%;
+  border:2px solid rgba(150,205,255,.18);box-shadow:0 0 60px rgba(120,190,255,.12)}
+.arc2{position:absolute;left:-200px;top:-560px;width:2320px;height:1300px;border-radius:50%;
+  border:1px solid rgba(150,205,255,.10)}
+.seams{position:absolute;inset:0 0 260px 0;
+  background:
+    repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 128px),
+    repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 128px)}
+.lines{position:absolute;inset:0;
+  background:repeating-linear-gradient(100deg,rgba(255,255,255,.018) 0 2px,transparent 2px 60px)}
+.wordmark{position:absolute;left:280px;top:100px;display:flex;align-items:center;gap:18px;
+  font-weight:700;font-size:64px;letter-spacing:.04em;color:rgba(255,255,255,.22)}
+.wordmark i{display:block;width:14px;height:56px;background:rgba(227,10,23,.75)}
+.glow{position:absolute;left:960px;top:130px;width:880px;height:600px;
+  background:radial-gradient(ellipse at center,rgba(120,190,255,.28) 0%,rgba(120,190,255,0) 65%)}
+.floor{position:absolute;left:0;top:820px;width:1920px;height:260px;
+  background:linear-gradient(180deg,#06264d 0%,#031731 40%,#010a18 100%)}
+.floorline{position:absolute;left:0;top:818px;width:1920px;height:3px;
+  background:linear-gradient(90deg,rgba(140,200,255,0),rgba(170,220,255,.7) 50%,rgba(140,200,255,0));
+  box-shadow:0 0 22px 4px rgba(120,190,255,.35)}
+.reflect{position:absolute;left:900px;top:822px;width:1000px;height:200px;opacity:.22;
+  background:radial-gradient(ellipse 50% 60% at 50% 0%,rgba(120,190,255,.7),rgba(120,190,255,0))}
 </style></head><body>
-<div class="panels"></div><div class="stripes"></div>
-<div class="lamp" style="left:120px"></div><div class="lamp" style="left:700px"></div>
-<div class="lamp" style="left:1300px"></div>
-<div class="brand">ALMANYA24</div>
-<div class="floor"></div><div class="reflect"></div>
-<div class="band"></div><div class="accent"></div>
-<div class="bezel"></div><div class="screen"></div><div class="wallbar"></div>
+<div class="wall"></div><div class="seams"></div><div class="lines"></div>
+<div class="arc"></div><div class="arc2"></div>
+<div class="wordmark"><i></i>ALMANYA24</div>
+<div class="glow"></div>
+<div class="floor"></div><div class="floorline"></div><div class="reflect"></div>
 </body></html>

@@ -140,10 +140,12 @@ class Camera:
     """A virtual camera: the part of the studio frame one scene template shows.
 
     ``push`` is the extra zoom reached by the end of the shot (0.04 = 4 %).
+    ``display`` false keeps the wall empty, for close shots that would cut it.
     """
 
     crop: Rect
     push: float = 0.0
+    display: bool = True
 
 
 @dataclass(frozen=True)
@@ -399,7 +401,10 @@ def _parse_cameras(data, frame: Rect) -> dict[str, Camera]:
         push = _as_float(raw.get("push", 0.0), f"{context}.push")
         if not 0.0 <= push <= 0.2:
             raise StudioManifestError(f"{context}.push must be within 0..0.2")
-        cameras[str(template_id)] = Camera(crop=crop, push=push)
+        display = raw.get("display", True)
+        if not isinstance(display, bool):
+            raise StudioManifestError(f"{context}.display must be true or false")
+        cameras[str(template_id)] = Camera(crop=crop, push=push, display=display)
     return cameras
 
 

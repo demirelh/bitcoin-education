@@ -335,7 +335,8 @@ class TestFilterGraph:
         cmd, used = build_composite_command(request, 5.0, perspective_available=True)
 
         assert used is True
-        assert "perspective=160:10:300:14:300:89:160:85:sense=destination" in self._graph(cmd)
+        # Manifest order is TL, TR, BR, BL; ffmpeg's perspective wants TL, TR, BL, BR.
+        assert "perspective=160:10:300:14:160:85:300:89:sense=destination" in self._graph(cmd)
 
     def test_perspective_is_skipped_when_ffmpeg_lacks_the_filter(self, tmp_path):
         overrides = _studio_data()
@@ -698,6 +699,35 @@ class TestRealCompositing:
         assert Path(plain.output_path).exists()
         assert Path(with_desk.output_path).exists()
         assert with_desk.size_bytes > 0
+
+    def test_a_transparent_webm_presenter_keeps_its_alpha(self, media, tmp_path):
+        """HeyGen delivers VP9 WebM; decoded natively its transparent pixels turn opaque."""
+        clip = tmp_path / "presenter.webm"
+        built = subprocess.run(
+            [FFMPEG, "-v", "error", "-y", "-f", "lavfi",
+             "-i", "color=c=red:s=64x120:d=1:r=25,format=rgba,"
+                   "geq=r=255:g=0:b=0:a='if(lt(X,32),0,255)'",
+             "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0", str(clip)],
+            capture_output=True, text=True, timeout=300, check=False,
+        )
+        if built.returncode != 0:
+            pytest.skip("ffmpeg has no libvpx-vp9 encoder")
+
+        result = self._compose(media, tmp_path, "webm.mp4", avatar_clip=str(clip))
+        frame = subprocess.run(
+            [FFMPEG, "-v", "error", "-ss", "0.5", "-i", result.output_path, "-frames:v", "1",
+             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+            capture_output=True, timeout=120, check=True,
+        ).stdout
+
+        def pixel(x, y):
+            offset = (y * WIDTH + x) * 3
+            return tuple(frame[offset : offset + 3])
+
+        # The presenter's bottom centre sits on (70, 180): x 38..101, y 60..179.
+        transparent_half, opaque_half = pixel(48, 120), pixel(90, 120)
+        assert transparent_half[0] < 60 and transparent_half[2] > 80  # navy plate shows
+        assert opaque_half[0] > 180 and opaque_half[2] < 60  # red presenter
 
     def test_the_output_is_written_atomically(self, media, tmp_path):
         result = self._compose(media, tmp_path, "atomic.mp4", avatar_clip=media["avatar_alpha"])

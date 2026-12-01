@@ -288,6 +288,13 @@ def _camera_filter(
     return f"perspective={points}:interpolation=linear:sense=source:eval=frame,setsar=1"
 
 
+def _avatar_input_args(path: str) -> list[str]:
+    # ffmpeg's native VP9 decoder drops the alpha plane; only libvpx keeps it.
+    if Path(path).suffix.lower() == ".webm":
+        return ["-c:v", "libvpx-vp9", "-i", path]
+    return ["-i", path]
+
+
 def _corner_bbox(corners: tuple[tuple[int, int], ...]) -> Rect:
     xs = [point[0] for point in corners]
     ys = [point[1] for point in corners]
@@ -364,7 +371,10 @@ def build_composite_command(
         )
         if zone.corners and perspective_available:
             used_perspective = True
-            points = ":".join(_num(v) for point in zone.corners for v in point)
+            top_left, top_right, bottom_right, bottom_left = zone.corners
+            # The manifest goes round the quad; ffmpeg reads it row by row.
+            ordered = (top_left, top_right, bottom_left, bottom_right)
+            points = ":".join(_num(v) for point in ordered for v in point)
             bbox = _corner_bbox(zone.corners)
             # The monitor picture is stretched across the whole canvas and then
             # projected onto the wall's four corners; the projection undoes the
@@ -406,7 +416,7 @@ def build_composite_command(
         current = "withshadow"
 
     if request.avatar_clip and not opaque_presenter:
-        args += ["-i", str(request.avatar_clip)]
+        args += _avatar_input_args(str(request.avatar_clip))
         avatar_index = index
         index += 1
         presenter = manifest.presenter

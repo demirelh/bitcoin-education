@@ -29,6 +29,7 @@ _DRAFT_ID = re.compile(r"/create-v4/([0-9a-f]{32})")
 _ENGINE_LABELS = {"avatar_iii": "Avatar III", "avatar_iv": "Avatar IV", "avatar_v": "Avatar V"}
 _FILE_ASSET = "file:"
 _ENGINE_LABEL = re.compile(r"^\s*Avatar (III|IV|V)\s*$")
+_FORMAT_LABELS = {"mp4": "MP4", "webm": "WebM (transparenter Hintergrund)"}
 
 
 def _button(page, name: str):
@@ -49,6 +50,7 @@ class HeyGenWebService(HeyGenService):
         chromium_path: str = "/usr/bin/chromium",
         engine: str = "avatar_iii",
         avatar_type: str = "digital_twin",
+        output_format: str = "mp4",
         resolution: str = "1080p",
         aspect_ratio: str = "16:9",
         cost_per_second_usd: float | None = None,
@@ -67,7 +69,7 @@ class HeyGenWebService(HeyGenService):
             avatar_id=template_video_id,
             engine=engine,
             avatar_type=avatar_type,
-            output_format="mp4",
+            output_format=output_format,
             resolution=resolution,
             aspect_ratio=aspect_ratio,
             cost_per_second_usd=cost_per_second_usd,
@@ -209,6 +211,14 @@ class HeyGenWebService(HeyGenService):
                     page.locator('button:has-text("Erstellen")').first.click()
                     dialog = page.locator("[role=dialog]:visible").last
                     dialog.locator("input:visible").first.fill(title)
+
+                    step = "choose format"
+                    wanted = _FORMAT_LABELS[self.output_format]
+                    if wanted not in dialog.inner_text():
+                        dialog.get_by_text(re.compile(r"^(MP4|WebM.*)$")).first.click()
+                        page.locator("[role=option]:visible", has_text=wanted).first.click()
+                    if wanted not in dialog.inner_text():
+                        raise RuntimeError(f"export format is not {wanted}")
                     submit = dialog.locator('button:has-text("Absenden")')
                     submit.wait_for()
                 except Exception as exc:

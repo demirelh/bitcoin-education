@@ -250,11 +250,12 @@ stage_config:
     avatar_type: digital_twin
     # Clips are ordered in the HeyGen web app (Pro plan credits) rather than
     # through the API wallet; each look below is then the id of a template
-    # video made once in AI Studio. The web app exports MP4 only, so the
-    # studio is baked in until WebM alpha is available there.
+    # video made once in AI Studio. The web app exports WebM with a
+    # transparent background, so the presenter is composited in front of the
+    # topic picture on the studio wall.
     submit_via: web
-    output_format: mp4
-    studio_mode: baked
+    output_format: webm
+    studio_mode: composite
     resolution: 1080p
     # A fixed frame, not `auto`: the presenter is composited into a studio of
     # known geometry, so the clip must not come back in the source's ratio.
@@ -300,8 +301,8 @@ stage_config:
     # placeholder is still active, and rejects duplicate IDs.
     looks:
       - name: look_01
-        # Template video "TEST Avatar III 8s": Annie in Blue Suit, Avatar III, 16:9.
-        avatar_look_id: "0060f6f9c10c4b219e7e12125e4d7451"
+        # Template video "TEMPLATE Annie transparent": Annie in Blue Suit, Avatar III, 16:9.
+        avatar_look_id: "5feb7e94d0374cb590f1b1e1aa9dd9a0"
         active: true
       - name: look_02
         avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"

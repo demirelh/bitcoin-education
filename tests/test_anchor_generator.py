@@ -416,11 +416,11 @@ class TestHeyGenProfileIntegration:
         assert config.engine == "avatar_iii"
         assert config.avatar_type == "digital_twin"
         assert config.submit_via == "web"
-        assert config.output_format == "mp4"
+        assert config.output_format == "webm"
         assert config.cost_per_second_usd == 0.0033
         assert config.max_cost_usd == 7.0
 
-    def test_dry_run_follows_the_profile_into_mp4(
+    def test_dry_run_follows_the_profile_into_alpha_webm(
         self,
         session,
         episode,
@@ -438,14 +438,14 @@ class TestHeyGenProfileIntegration:
         segment = manifest["segments"][0]
         assert manifest["anchor_provider"] == "heygen"
         assert manifest["engine"] == "avatar_iii"
-        assert manifest["output_format"] == "mp4"
+        assert manifest["output_format"] == "webm"
         assert manifest["cost_per_second_usd"] == 0.0033
         assert manifest["max_cost_usd"] == 7.0
         assert segment["provider"] == "heygen"
         assert segment["provider_job_id"] == "dry-run"
         assert segment["did_talk_id"] is None
-        assert segment["video_path"] == "anchor/ch_01.mp4"
-        assert segment["mime_type"] == "video/mp4"
+        assert segment["video_path"] == "anchor/ch_01.webm"
+        assert segment["mime_type"] == "video/webm"
         assert (outputs_dir / "ep_test_001" / segment["video_path"]).exists()
 
     def test_provider_response_cost_and_identity_are_persisted(

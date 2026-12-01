@@ -369,8 +369,6 @@ def _resolve_heygen(profile_config: dict, settings: Settings, max_cost_usd: floa
     submit_via = str(profile_config.get("submit_via") or "api").strip().lower()
     if submit_via not in {"api", "web"}:
         raise ValueError(f"Unsupported HeyGen submit_via: {submit_via!r}")
-    if submit_via == "web" and output_format != "mp4":
-        raise ValueError("HeyGen submit_via 'web' delivers MP4 only; set output_format: mp4")
 
     max_concurrent_jobs = _positive_int(
         profile_config.get("max_concurrent_jobs", 1), "max_concurrent_jobs"

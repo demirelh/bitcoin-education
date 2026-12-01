@@ -48,12 +48,12 @@ class TestAlmanya24Profile:
         # ... and the limit still bites well before an implausible episode.
         assert 2500 * config.cost_per_second_usd > config.max_cost_usd
 
-    def test_web_ordering_bakes_the_studio_in_a_fixed_frame(self, settings):
+    def test_web_ordering_composites_a_transparent_presenter(self, settings):
         config = resolve_anchor_config("tagesschau_tr", settings)
 
-        # The web app exports MP4 only, so there is no alpha to composite.
-        assert config.studio_mode == "baked"
-        assert config.output_format == "mp4"
+        # The web app exports WebM with alpha; the studio is drawn on the Pi.
+        assert config.studio_mode == "composite"
+        assert config.output_format == "webm"
         # 'auto' would return the source's ratio, but the presenter is
         # composited into a studio of known geometry.
         assert config.aspect_ratio == "16:9"
@@ -69,7 +69,7 @@ class TestAlmanya24Profile:
         assert len(config.looks) == 10
         # look_01 is the AI Studio template video; the other nine stay placeholders.
         assert [look.avatar_look_id for look in config.active_looks] == [
-            "0060f6f9c10c4b219e7e12125e4d7451"
+            "5feb7e94d0374cb590f1b1e1aa9dd9a0"
         ]
         assert all(look.is_placeholder for look in config.looks[1:])
 

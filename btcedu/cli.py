@@ -2837,6 +2837,7 @@ def _heygen_web_service(settings, profile: str, output_dir: str = "data/heygen/c
         profile_dir=settings.heygen_web_profile_dir,
         chromium_path=settings.youtube_studio_chromium,
         engine=config.engine,
+        output_format=config.output_format,
         cost_per_second_usd=config.cost_per_second_usd,
     )
 

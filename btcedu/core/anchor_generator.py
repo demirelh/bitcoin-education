@@ -1388,6 +1388,7 @@ def _create_anchor_service(
             chromium_path=settings.youtube_studio_chromium,
             engine=config.engine,
             avatar_type=config.avatar_type,
+            output_format=config.output_format,
             resolution=config.resolution,
             aspect_ratio=config.aspect_ratio,
             cost_per_second_usd=config.cost_per_second_usd,

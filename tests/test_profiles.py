@@ -217,10 +217,10 @@ class TestProfileRegistry:
         assert anchor["provider"] == "heygen"
         assert anchor["engine"] == "avatar_iii"
         assert anchor["avatar_type"] == "digital_twin"
-        # Ordered in the HeyGen web app, which exports MP4 with a baked-in studio.
+        # Ordered in the HeyGen web app as transparent WebM, composited on the Pi.
         assert anchor["submit_via"] == "web"
-        assert anchor["output_format"] == "mp4"
-        assert anchor["studio_mode"] == "baked"
+        assert anchor["output_format"] == "webm"
+        assert anchor["studio_mode"] == "composite"
         assert anchor["cost_per_second_usd"] == 0.0033
         assert anchor["max_cost_usd"] == 7.0
         # The first outfit is the AI Studio template video; the rest are placeholders.

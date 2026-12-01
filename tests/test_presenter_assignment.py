@@ -325,4 +325,4 @@ class TestProfileIntegration:
         config = resolve_anchor_config("tagesschau_tr", settings)
 
         # Placeholders ship inactive; only the AI Studio template video is usable.
-        assert select_look(session, config).avatar_look_id == "0060f6f9c10c4b219e7e12125e4d7451"
+        assert select_look(session, config).avatar_look_id == "5feb7e94d0374cb590f1b1e1aa9dd9a0"

@@ -154,7 +154,8 @@ class CameraMove:
 
     Rectangles are pixels of ``world``: the whole studio photo with the wall cut
     out. ``end`` is where the regular medium shot (the manifest frame) sits in it,
-    ``wall`` is the area the topic medium fills behind the cut-out.
+    ``wall`` is the area the topic medium fills behind the cut-out. ``lead_in`` is
+    the silence before the presenter's first word, so she waits while it moves.
     """
 
     world: StudioAsset
@@ -164,6 +165,7 @@ class CameraMove:
     seconds: float = 3.2
     parallax: float = 0.3
     focus_blur: float = 2.6
+    lead_in: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -453,6 +455,7 @@ def _parse_moves(data, frame: Rect) -> dict[str, CameraMove]:
                 raise StudioManifestError(f"{context}.{name} must keep the frame's aspect ratio")
         limits = {"seconds": (0.5, 10.0, 3.2), "parallax": (0.0, 1.0, 0.3)}
         limits["focus_blur"] = (0.0, 8.0, 2.6)
+        limits["lead_in"] = (0.0, 6.0, 0.0)
         values = {}
         for name, (low, high, default) in limits.items():
             value = _as_float(raw.get(name, default), f"{context}.{name}")

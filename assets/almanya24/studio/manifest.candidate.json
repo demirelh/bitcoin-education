@@ -65,7 +65,8 @@
       },
       "seconds": 3.2,
       "parallax": 0.3,
-      "focus_blur": 2.6
+      "focus_blur": 2.6,
+      "lead_in": 2.5
     }
   },
   "logo_zone": {

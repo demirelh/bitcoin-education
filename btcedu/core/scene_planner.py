@@ -195,6 +195,18 @@ def _part_files(parts: list[dict], indices: list[int]) -> list[str]:
     return files
 
 
+def opening_lead_in(studio, template_id: str) -> float:
+    """Silence before the opening's first word, in seconds; 0 elsewhere.
+
+    Only the opening template starts its chapter by construction, which is what
+    lets the clip and the chapter audio be padded by the same amount.
+    """
+    if studio is None or template_id != TEMPLATE_OPENING:
+        return 0.0
+    move = studio.moves.get(template_id)
+    return float(move.lead_in) if move is not None else 0.0
+
+
 def scene_audio_parts(scene: "Scene", parts: list[dict]) -> list[str]:
     """The TTS part files a scene is spoken from, in order.
 

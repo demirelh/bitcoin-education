@@ -625,6 +625,26 @@ def render_video(
                     f"has unresolved media: {e}"
                 ) from e
 
+            lead_in = 0.0
+            if (
+                scene_ctx is not None
+                and not settings.dry_run
+                and chapter.chapter_id not in _weather_ids
+            ):
+                from btcedu.core.scene_renderer import chapter_lead_in
+
+                lead_in = chapter_lead_in(scene_ctx, chapter.chapter_id)
+            if lead_in > 0:
+                # The opening waits for the camera; the chapter, its timeline
+                # slot and its captions all start that much later.
+                from btcedu.core import subtitles as _subtitles
+
+                duration += lead_in
+                if subtitle_cues.get(chapter.chapter_id):
+                    subtitle_cues[chapter.chapter_id] = _subtitles.shift(
+                        subtitle_cues[chapter.chapter_id], lead_in
+                    )
+
             image_entry = next(
                 (
                     entry
@@ -882,6 +902,7 @@ def render_video(
                     font=_eff_font or settings.render_font,
                     enhancement_kwargs=_enhancement_kwargs,
                     episode_offset_seconds=total_duration,
+                    lead_in_seconds=lead_in,
                 )
                 scene_entries.extend(_scene_entries)
             elif use_beats:

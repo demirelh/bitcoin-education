@@ -2214,6 +2214,37 @@ def generate_silent_audio(
     )
 
 
+def prepend_silence(
+    input_path: str, output_path: str, seconds: float, timeout_seconds: int = 120
+) -> None:
+    """Write ``input_path`` with ``seconds`` of silence in front of it.
+
+    ``.wav`` is written as PCM so a later encode is the only lossy step; any
+    other suffix as MP3, the format the avatar provider already receives.
+    """
+    codec = (
+        ["-c:a", "pcm_s16le"]
+        if Path(output_path).suffix.lower() == ".wav"
+        else ["-c:a", "libmp3lame", "-b:a", "192k"]
+    )
+    delay = max(0, round(seconds * 1000))
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        input_path,
+        "-af",
+        f"adelay=delays={delay}:all=1",
+        *codec,
+        output_path,
+    ]
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    returncode, stderr = _run_ffmpeg(cmd, timeout_seconds)
+    if returncode != 0:
+        Path(output_path).unlink(missing_ok=True)
+        raise RuntimeError(f"Could not prepend silence (exit {returncode}): {stderr[-400:]}")
+
+
 # ---------------------------------------------------------------------------
 # Frame extraction & style filtering (frame-extraction pipeline)
 # ---------------------------------------------------------------------------

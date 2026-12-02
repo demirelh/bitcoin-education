@@ -14,7 +14,7 @@ disk. Nothing about the disabled-anchor no-op changes either way.
 import hashlib
 import json
 import logging
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -657,6 +657,47 @@ def _billable_units(
     return units, excluded
 
 
+def _with_lead_in(
+    units: list[_AnchorUnit], config: AnchorConfig, outputs_dir: Path, anchor_dir: Path
+) -> list[_AnchorUnit]:
+    """Give the opening clip the studio's silent lead-in.
+
+    She stands and waits while the camera moves in; the renderer pads the
+    chapter audio by the same amount. The hash names the original take plus
+    the pause, so re-encoding the padded file can never buy the clip twice.
+    """
+    from btcedu.core.scene_planner import opening_lead_in
+    from btcedu.core.studio_manifest import load_studio_manifest
+    from btcedu.services.ffmpeg_service import prepend_silence
+
+    if not config.studio.asset_dir:
+        return units
+    manifest_path = Path(config.studio.asset_dir) / config.studio.manifest
+    if not manifest_path.exists():
+        return units
+    studio = load_studio_manifest(manifest_path)
+
+    padded: list[_AnchorUnit] = []
+    for unit in units:
+        seconds = opening_lead_in(studio, unit.template_id)
+        if seconds <= 0 or unit.part_index != 0:
+            padded.append(unit)
+            continue
+        target = anchor_dir / "lead_in" / f"{unit.clip_id}.mp3"
+        prepend_silence(str(unit.audio_abs_path), str(target), seconds)
+        digest = hashlib.sha256(f"{unit.audio_hash}+lead_in:{seconds:.3f}".encode()).hexdigest()
+        padded.append(
+            replace(
+                unit,
+                audio_rel_path=str(target.relative_to(outputs_dir)),
+                audio_abs_path=target,
+                audio_hash=digest,
+                expected_duration_seconds=round(unit.expected_duration_seconds + seconds, 3),
+            )
+        )
+    return padded
+
+
 def _resolve_look(
     session: Session,
     episode_id: str,
@@ -742,6 +783,8 @@ def _generate_anchors_from_plan(
 
     _refuse_unless_permitted(episode_id, settings, config)
     _refuse_if_overridden(session, episode_id)
+    if not settings.dry_run:
+        units = _with_lead_in(units, config, outputs_dir, anchor_dir)
 
     look_id = _resolve_look(session, episode_id, config, plan, settings.outputs_dir)
     # A confirmed regeneration is the only thing that makes an already paid

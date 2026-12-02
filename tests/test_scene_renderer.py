@@ -38,6 +38,7 @@ from btcedu.core.scene_renderer import (
     SCENE_RENDERER_VERSION,
     SceneRenderContext,
     SceneRenderError,
+    chapter_lead_in,
     is_studio_scene,
     load_scene_context,
     render_scene_chapter,
@@ -985,3 +986,70 @@ class TestContextLoading:
 
         assert [s.scene_id for s in ctx.scenes_for("ch_01")] == ["sc_001", "sc_002"]
         assert [s.scene_id for s in ctx.scenes_for("ch_02")] == ["sc_003"]
+
+
+LEAD_IN = 0.8
+OPENING_MOVE = {
+    "world": {"path": "plate/wide.png", "kind": "image"},
+    "wall": {"x": 0, "y": 0, "width": 320, "height": 90},
+    "start": {"x": 0, "y": 0, "width": 320, "height": 180},
+    "end": {"x": 80, "y": 45, "width": 160, "height": 90},
+    "seconds": 0.5,
+    "lead_in": LEAD_IN,
+}
+
+
+class TestOpeningLeadIn:
+    """She waits while the camera moves in; the whole chapter starts that much later."""
+
+    def _opening(self):
+        return [_scene("sc_op", order=1, template=TEMPLATE_OPENING, indices=[0, 1])]
+
+    def test_only_the_opening_of_a_studio_with_a_lead_in_waits(self, world):
+        studio = _write_studio(world["studio"], moves={TEMPLATE_OPENING: OPENING_MOVE})
+
+        assert chapter_lead_in(_context(world, self._opening(), studio=studio), "ch_01") == LEAD_IN
+        anchor = [_scene("sc_001", order=1)]
+        assert chapter_lead_in(_context(world, anchor, studio=studio), "ch_01") == 0.0
+        assert chapter_lead_in(_context(world, self._opening()), "ch_01") == 0.0
+        assert chapter_lead_in(None, "ch_01") == 0.0
+
+    @needs_ffmpeg
+    def test_the_chapter_starts_silent_and_runs_longer(self, world, tmp_path):
+        studio = _write_studio(world["studio"], moves={TEMPLATE_OPENING: OPENING_MOVE})
+        scenes = self._opening()
+        out = tmp_path / "segments" / "ch_01.mp4"
+        out.parent.mkdir(parents=True, exist_ok=True)
+
+        _, entries = render_scene_chapter(
+            ctx=_context(world, scenes, clips=[_clip_entry("sc_op")], studio=studio),
+            chapter=FakeChapter(),
+            scenes=scenes,
+            parts=_parts(),
+            audio_path=world["episode"] / "tts" / "ch_01.mp3",
+            output_path=out,
+            duration=CHAPTER_DURATION + LEAD_IN,
+            overlays=[],
+            fade_in_duration=0.0,
+            fade_out_duration=0.0,
+            settings=_settings(tmp_path),
+            font="DejaVuSans-Bold",
+            enhancement_kwargs=lambda kind, index: {},
+            lead_in_seconds=LEAD_IN,
+        )
+
+        duration = float(_probe(out)["format"]["duration"])
+        assert duration == pytest.approx(CHAPTER_DURATION + LEAD_IN, abs=0.15)
+        assert entries[0].duration_seconds >= CHAPTER_DURATION + LEAD_IN
+
+        def peak(start: float, length: float) -> float:
+            result = subprocess.run(
+                [FFMPEG, "-v", "info", "-ss", str(start), "-t", str(length), "-i", str(out),
+                 "-af", "volumedetect", "-f", "null", "-"],
+                capture_output=True, text=True, timeout=120, check=True,
+            )
+            line = next(x for x in result.stderr.splitlines() if "max_volume" in x)
+            return float(line.split("max_volume:")[1].split("dB")[0])
+
+        assert peak(0.0, LEAD_IN - 0.2) < -50
+        assert peak(LEAD_IN + 0.1, 0.6) > -35

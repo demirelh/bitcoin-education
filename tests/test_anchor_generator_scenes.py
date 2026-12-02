@@ -708,3 +708,76 @@ class TestBackwardCompatibility:
     def test_scene_dataclass_round_trips_through_the_plan(self):
         scene = _scene("sc_001", "ch_01", 1, ROLE_ANCHOR, [0])
         assert Scene(**asdict(scene)) == scene
+
+
+class TestOpeningLeadIn:
+    """The opening clip is ordered with the studio's silence in front of it."""
+
+    def _unit(self, tmp_path, template_id, part_index=0):
+        import shutil
+        import subprocess
+
+        from btcedu.core.anchor_generator import _AnchorUnit
+
+        if shutil.which("ffmpeg") is None:
+            pytest.skip("ffmpeg is not installed")
+        audio = tmp_path / "tts" / "ch_01_p0.mp3"
+        audio.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=duration=1",
+             str(audio)],
+            check=True, timeout=120,
+        )
+        return _AnchorUnit(
+            scene_id="sc_001", clip_id="sc_001", chapter_id="ch_01", speaker_role="anchor",
+            template_id=template_id, part_index=part_index, audio_rel_path="tts/ch_01_p0.mp3",
+            audio_abs_path=audio, audio_hash="a" * 64, text_hash="t",
+            expected_duration_seconds=1.0,
+        )
+
+    def _config(self, tmp_path, *, lead_in=2.5, with_manifest=True):
+        from types import SimpleNamespace
+
+        studio = tmp_path / "studio"
+        studio.mkdir(parents=True, exist_ok=True)
+        data = json.loads(
+            Path("assets/almanya24/studio/manifest.candidate.json").read_text(encoding="utf-8")
+        )
+        data["moves"]["studio_opening_wide"]["lead_in"] = lead_in
+        if with_manifest:
+            (studio / "manifest.json").write_text(json.dumps(data), encoding="utf-8")
+        studio_config = SimpleNamespace(asset_dir=str(studio), manifest="manifest.json")
+        return SimpleNamespace(studio=studio_config)
+
+    def test_the_opening_clip_gets_the_silence(self, tmp_path):
+        from btcedu.core.anchor_generator import _with_lead_in
+        from btcedu.services.studio_compositor import probe_duration
+
+        unit = self._unit(tmp_path, "studio_opening_wide")
+        anchor_dir = tmp_path / "anchor"
+
+        (padded,) = _with_lead_in([unit], self._config(tmp_path), tmp_path, anchor_dir)
+
+        assert padded.audio_rel_path == "anchor/lead_in/sc_001.mp3"
+        assert probe_duration(str(padded.audio_abs_path)) == pytest.approx(3.5, abs=0.1)
+        assert padded.expected_duration_seconds == pytest.approx(3.5)
+        assert padded.audio_hash not in ("a" * 64, "")
+        # Stable: the same take and pause always name the same clip.
+        (again,) = _with_lead_in([unit], self._config(tmp_path), tmp_path, anchor_dir)
+        assert again.audio_hash == padded.audio_hash
+
+    def test_other_scenes_and_studios_are_untouched(self, tmp_path):
+        from btcedu.core.anchor_generator import _with_lead_in
+
+        anchor_dir = tmp_path / "anchor"
+        medium = self._unit(tmp_path, "studio_anchor_medium")
+        second_part = self._unit(tmp_path, "studio_opening_wide", part_index=1)
+
+        units = [medium, second_part]
+        assert _with_lead_in(units, self._config(tmp_path), tmp_path, anchor_dir) == units
+        no_studio = self._config(tmp_path / "none", with_manifest=False)
+        opening = self._unit(tmp_path, "studio_opening_wide")
+        assert _with_lead_in([opening], no_studio, tmp_path, anchor_dir) == [opening]
+        assert _with_lead_in(
+            [opening], self._config(tmp_path / "zero", lead_in=0.0), tmp_path, anchor_dir
+        ) == [opening]

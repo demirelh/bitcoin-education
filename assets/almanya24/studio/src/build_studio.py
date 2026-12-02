@@ -194,6 +194,7 @@ def main() -> None:
                 "seconds": 3.2,
                 "parallax": 0.3,
                 "focus_blur": 2.6,
+                "lead_in": 2.5,
             }
         },
         "logo_zone": _rect((60, 930, 260, 56)),

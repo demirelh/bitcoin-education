@@ -188,7 +188,7 @@ mehrere Kameras (lebendiger).
   Render-Fingerabdrücke freigegebener Folgen
 - [x] **Agent:** Eröffnung als Kamerafahrt durchs Studio auf die Moderatorin (Manifest-Feld
   `moves`: Tiefenwirkung, Schärfeverlagerung, eigener Bildpfad im Compositor)
-- [ ] **Agent:** Sprechpause (~2,5 s) vor dem ersten Satz der Eröffnung: Stille vor dem
+- [x] **Agent:** Sprechpause (~2,5 s) vor dem ersten Satz der Eröffnung: Stille vor dem
   HeyGen-Ton und vor dem Kapitelton, Szenendauer und Zeitleiste mitführen
 - [ ] **Agent:** Front- und Seitenkamera auf zwei HeyGen-Vorlagen abbilden (Shirley Front
   `85355ebb…`, Seite `bb920e41…`)
@@ -333,6 +333,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-02 | Sprechpause der Eröffnung: Manifest-Feld `moves.*.lead_in` (Kandidat 2,5 s); `anchorgen` setzt die Stille vor den HeyGen-Ton der Eröffnungsszene (Hash = Take + Pause, kein Doppelkauf), der Renderer vor den Kapitelton, Eröffnungsszene, Kapiteldauer, Zeitleiste und Untertitel rücken mit. 1049 Szenen-/Render-/Anker-/Studio-Tests grün. |
 | 2026-12-02 | Studio als Kandidat im Repo (`assets/almanya24/studio/`, WebP, ≈ 1,4 MB) samt Builder; Eröffnungs-Kamerafahrt im Compositor (`moves`, Pillow-Bildpfad, 10 s Szene ≈ 80 s auf dem Pi wie die normale Szene; reiner ffmpeg-Graph brauchte > 6 min und füllte den Speicher, abgebrochen). Wandfugen auf halbe Stärke (Vergleich tagesschau). 754 Studio-/Szenen-/Anker-Tests grün. |
 | 2026-12-01 | Moderatorin: Annie verworfen (wirkt künstlich), gewählt **Shirley** (gefilmter HeyGen-Studio-Avatar, stehend bis zum Knie, Avatar III). Vorlagen transparent: Front `85355ebb…`, Seite `bb920e41…` (je 1 Credit). Profil `look_01` = Shirley Front. Studio aus generiertem Studiofoto (Ideogram + Hochskalierung, ≈ 0,8 USD), Eröffnung als Kamerafahrt mit Tiefe und Schärfeverlagerung, Sprechbeginn nach 2,5 s Stille im HeyGen-Ton. Prototypen in `/tmp/a24`, noch nicht in der Pipeline. fal.ai-Guthaben (Flux) leer. |
 | 2026-12-01 | Studio gegen echtes tagesschau-Standbild geprüft (lokal, nicht veröffentlicht): dort füllt das Themenbild die ganze Wand hinter dem Sprecher, kein Monitor. Bisheriger Entwurf (Platte + Monitor + Zoom) verworfen. HeyGen-Web exportiert WebM mit Alpha (Test „TEMPLATE Annie transparent“ `5feb7e94…`, 1 Credit). Zwei Compositor-Fehler gefunden und behoben: WebM-Alpha ging beim Dekodieren verloren (schwarzer Kasten), Perspektive-Ecken in falscher Reihenfolge (verzerrtes Wandbild); beide mit Pixel- bzw. Graph-Test. |

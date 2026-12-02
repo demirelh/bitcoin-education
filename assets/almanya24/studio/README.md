@@ -65,6 +65,10 @@ All rectangles are pixels of `world`, the whole studio with the wall cut out
 topic picture fills behind the cut-out. `seconds` is the length of the move,
 `parallax` how much faster the presenter grows than the wall (she stands in
 front of it), `focus_blur` the background softness reached on arrival.
+`lead_in` is the silence before her first word: `anchorgen` puts it in front of
+the opening clip's audio sent to HeyGen (she stands and waits), the renderer in
+front of the chapter audio, and the chapter, its captions and the YouTube
+chapter marks start that much later.
 
 The compositor renders this scene frame by frame with Pillow (sub-pixel
 camera, eased) and encodes it with the narration as the only audio. An ffmpeg

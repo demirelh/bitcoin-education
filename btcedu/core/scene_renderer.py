@@ -400,6 +400,18 @@ def resolve_avatar_clip(ctx: SceneRenderContext, scene: Scene) -> tuple[Path, st
     return clip, look_id or expected
 
 
+def chapter_lead_in(ctx: SceneRenderContext | None, chapter_id: str) -> float:
+    """Silence this chapter starts with while the opening camera moves in."""
+    from btcedu.core.scene_planner import opening_lead_in
+
+    if ctx is None or ctx.studio is None:
+        return 0.0
+    scenes = ctx.scenes_for(chapter_id)
+    if not scenes or not shows_presenter(ctx, scenes[0]):
+        return 0.0
+    return opening_lead_in(ctx.studio, scenes[0].template_id)
+
+
 def require_studio(ctx: SceneRenderContext) -> StudioManifest:
     if ctx.studio is None:
         raise SceneRenderError(
@@ -521,6 +533,7 @@ def render_scene_chapter(
     font: str,
     enhancement_kwargs,
     episode_offset_seconds: float = 0.0,
+    lead_in_seconds: float = 0.0,
 ) -> tuple[object, list[SceneRenderEntry]]:
     """Render one chapter scene by scene, then lay the original audio over it.
 
@@ -533,6 +546,7 @@ def render_scene_chapter(
         create_segment,
         create_video_segment,
         generate_silent_audio,
+        prepend_silence,
         probe_media,
         replace_audio_track,
     )
@@ -541,7 +555,9 @@ def render_scene_chapter(
     scenes_dir = output_path.parent / "scenes"
     scenes_dir.mkdir(parents=True, exist_ok=True)
 
-    durations = scene_durations(scenes, parts, duration)
+    # ``duration`` already includes the lead-in; the narration itself is shorter.
+    durations = scene_durations(scenes, parts, duration - lead_in_seconds)
+    durations[0] = round(durations[0] + lead_in_seconds, 3)
     durations[-1] = round(durations[-1] + SCENE_TAIL_HEADROOM_SECONDS, 3)
 
     audio_hash = _file_digest(Path(audio_path))
@@ -690,9 +706,13 @@ def render_scene_chapter(
 
     silent_chapter = scenes_dir / f"{chapter.chapter_id}_silent.mp4"
     concatenate_segments(shot_paths, str(silent_chapter))
+    narration = Path(audio_path)
+    if lead_in_seconds > 0:
+        narration = scenes_dir / f"{chapter.chapter_id}_lead_in.wav"
+        prepend_silence(str(audio_path), str(narration), lead_in_seconds)
     result = replace_audio_track(
         video_path=str(silent_chapter),
-        audio_path=str(audio_path),
+        audio_path=str(narration),
         output_path=str(output_path),
         audio_bitrate=settings.render_audio_bitrate,
         timeout_seconds=settings.render_timeout_segment,

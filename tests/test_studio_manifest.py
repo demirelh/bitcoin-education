@@ -501,6 +501,7 @@ class TestMoves:
         assert move.end == Rect(640, 360, 1920, 1080)
         assert move.seconds == 2.5
         assert move.parallax == 0.3
+        assert move.lead_in == 0.0
         assert "plate/world.png" in [asset.path for asset in manifest.assets()]
 
     @pytest.mark.parametrize(
@@ -509,6 +510,7 @@ class TestMoves:
             ({"start": {"x": 0, "y": 0, "width": 3200, "height": 1000}}, "aspect ratio"),
             ({"seconds": 30}, "seconds"),
             ({"parallax": -1}, "parallax"),
+            ({"lead_in": 9}, "lead_in"),
             ({"world": {"path": "plate/world.mp4", "kind": "video"}}, "kind"),
             ({"world": "../outside.png"}, "escapes|Unsafe"),
         ],

@@ -527,6 +527,7 @@ def _refuse_unless_permitted(episode_id: str, settings: Settings, config: Anchor
                     record,
                     channel=config.rights.channel,
                     territory=config.rights.territory,
+                    avatar_type=config.avatar_type,
                 )
             )
 

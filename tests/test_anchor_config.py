@@ -27,7 +27,7 @@ class TestAlmanya24Profile:
         # be an explicit, asserted choice rather than an inherited one.
         assert config.engine == "avatar_iii"
         assert config.provider == "heygen"
-        assert config.avatar_type == "digital_twin"
+        assert config.avatar_type == "studio_avatar"
 
     def test_price_is_the_measured_web_credit_rate(self, settings):
         config = resolve_anchor_config("tagesschau_tr", settings)

@@ -216,6 +216,49 @@ class TestEvaluation:
         assert len(problems) >= 3
 
 
+class TestStockAvatar:
+    """HeyGen's own stock presenter depicts nobody of ours who could consent."""
+
+    def _problems(self, record):
+        return rights_problems(
+            record,
+            channel="almanya24-youtube",
+            territory="DE",
+            today=date(2026, 6, 1),
+            avatar_type="studio_avatar",
+        )
+
+    def test_personal_consent_and_likeness_are_not_asked(self):
+        record = _record(consent_confirmed=False, voice_likeness_confirmed=False)
+
+        assert self._problems(record) == []
+
+    @pytest.mark.parametrize(
+        "overrides, fragment",
+        [
+            ({"synthetic_video_confirmed": False}, "synthetic_video_confirmed"),
+            ({"ai_disclosure_text": ""}, "ai_disclosure_text"),
+            ({"operator_approval": {"approved": False}}, "operator_approval"),
+            ({"revoked": True, "revoked_on": "2026-05-01"}, "revoked"),
+        ],
+    )
+    def test_licence_scope_approval_and_disclosure_still_block(self, overrides, fragment):
+        problems = self._problems(_record(**overrides))
+
+        assert any(fragment in problem for problem in problems)
+
+    def test_a_digital_twin_still_needs_the_persons_consent(self):
+        problems = rights_problems(
+            _record(consent_confirmed=False),
+            channel="almanya24-youtube",
+            territory="DE",
+            today=date(2026, 6, 1),
+            avatar_type="digital_twin",
+        )
+
+        assert any("consent_confirmed" in problem for problem in problems)
+
+
 class TestTheShippedExample:
     def test_the_example_record_is_valid_and_fictional(self):
         from pathlib import Path

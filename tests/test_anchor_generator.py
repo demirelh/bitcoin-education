@@ -414,7 +414,7 @@ class TestHeyGenProfileIntegration:
 
         assert config.provider == "heygen"
         assert config.engine == "avatar_iii"
-        assert config.avatar_type == "digital_twin"
+        assert config.avatar_type == "studio_avatar"
         assert config.submit_via == "web"
         assert config.output_format == "webm"
         assert config.cost_per_second_usd == 0.0033

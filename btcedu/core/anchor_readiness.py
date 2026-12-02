@@ -910,6 +910,7 @@ def _check_rights(report: ReadinessReport, config, today: date | None = None) ->
         channel=rights.channel,
         territory=rights.territory,
         today=today,
+        avatar_type=config.avatar_type,
     )
     report.add(
         "rights.permits_generation",
@@ -968,6 +969,10 @@ def _check_provider_online(report: ReadinessReport, settings: Settings, config) 
         detail="API key authenticated against a read-only endpoint",
     )
 
+    if config.submit_via == "web":
+        _check_templates_online(report, client, config)
+        return
+
     for look in config.active_looks:
         try:
             avatar = client.look(look.avatar_look_id)
@@ -1020,6 +1025,41 @@ def _check_provider_online(report: ReadinessReport, settings: Settings, config) 
                     f"profile requests {config.engine!r}"
                 ),
                 remedy="Retrain or reselect the look for Avatar III",
+            )
+
+
+def _check_templates_online(report: ReadinessReport, client, config) -> None:
+    """Web orders clone template videos, so those are what must exist and be finished."""
+    from btcedu.services.heygen_readonly import HeyGenReadOnlyError
+
+    for look in config.active_looks:
+        for camera, video_id in (("front", look.avatar_look_id), ("side", look.side_look_id)):
+            if not video_id:
+                continue
+            check_id = f"provider.template.{look.name}.{camera}"
+            try:
+                video = client.template(video_id)
+            except HeyGenReadOnlyError as exc:
+                report.add(
+                    check_id,
+                    AREA_PROVIDER,
+                    ok=False,
+                    detail=f"{camera} template of {look.name!r}: {exc.kind}: {exc}",
+                    remedy="The ID must be a template video made in HeyGen AI Studio",
+                    severity=(
+                        SEVERITY_BLOCKING if exc.kind in {"auth", "missing"} else SEVERITY_WARNING
+                    ),
+                )
+                continue
+            report.add(
+                check_id,
+                AREA_PROVIDER,
+                ok=video.status == "completed",
+                detail=(
+                    f"{camera} template of {look.name!r}: {video.title or video_id!r} "
+                    f"({video.status or 'no status'})"
+                ),
+                remedy="Finish rendering the template video in HeyGen before ordering from it",
             )
 
 

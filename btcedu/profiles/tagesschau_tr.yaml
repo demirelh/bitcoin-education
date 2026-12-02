@@ -247,7 +247,9 @@ stage_config:
     # Avatar III, deliberately. Omitting `engine` makes HeyGen default to
     # Avatar IV, so this line is what selects the engine, not a leftover.
     engine: avatar_iii
-    avatar_type: digital_twin
+    # HeyGen's licensed stock presenter (Shirley), not a twin of a real person:
+    # no personal consent is needed, the AI disclosure still is.
+    avatar_type: studio_avatar
     # Clips are ordered in the HeyGen web app (Pro plan credits) rather than
     # through the API wallet; each look below is then the id of a template
     # video made once in AI Studio. The web app exports WebM with a

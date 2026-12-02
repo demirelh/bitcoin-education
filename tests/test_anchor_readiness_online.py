@@ -83,16 +83,16 @@ class TestTheClientIsReadOnly:
 
     def test_it_only_ever_issues_gets(self):
         client, session = _client(
-            {"https://api.heygen.com/v2/avatars": _Response(200, {"data": {"avatars": []}})}
+            {"https://api.heygen.com/v3/avatars": _Response(200, {"data": {"avatars": []}})}
         )
 
         client.authenticate()
 
-        assert session.calls == ["https://api.heygen.com/v2/avatars"]
+        assert session.calls == ["https://api.heygen.com/v3/avatars"]
 
     def test_the_api_key_travels_in_a_header_not_a_url(self):
         client, session = _client(
-            {"https://api.heygen.com/v2/avatars": _Response(200, {"data": {}})}
+            {"https://api.heygen.com/v3/avatars": _Response(200, {"data": {}})}
         )
 
         client.authenticate()
@@ -104,7 +104,7 @@ class TestTheClientIsReadOnly:
 class TestErrorsAreDistinguished:
     @pytest.mark.parametrize("status", [401, 403])
     def test_a_rejected_key_is_an_auth_fault(self, status):
-        client, _ = _client({"https://api.heygen.com/v2/avatars": _Response(status, {})})
+        client, _ = _client({"https://api.heygen.com/v3/avatars": _Response(status, {})})
 
         with pytest.raises(HeyGenReadOnlyError) as exc:
             client.authenticate()
@@ -112,7 +112,7 @@ class TestErrorsAreDistinguished:
         assert exc.value.kind == KIND_AUTH
 
     def test_a_timeout_is_not_an_auth_fault(self):
-        client, _ = _client({"https://api.heygen.com/v2/avatars": requests.Timeout("slow")})
+        client, _ = _client({"https://api.heygen.com/v3/avatars": requests.Timeout("slow")})
 
         with pytest.raises(HeyGenReadOnlyError) as exc:
             client.authenticate()
@@ -121,7 +121,7 @@ class TestErrorsAreDistinguished:
 
     def test_a_network_error_is_its_own_kind(self):
         client, _ = _client(
-            {"https://api.heygen.com/v2/avatars": requests.ConnectionError("no route")}
+            {"https://api.heygen.com/v3/avatars": requests.ConnectionError("no route")}
         )
 
         with pytest.raises(HeyGenReadOnlyError) as exc:
@@ -132,7 +132,7 @@ class TestErrorsAreDistinguished:
     def test_a_rate_limit_reports_the_provider_s_retry_after(self):
         client, _ = _client(
             {
-                "https://api.heygen.com/v2/avatars": _Response(
+                "https://api.heygen.com/v3/avatars": _Response(
                     429, {}, headers={"Retry-After": "42"}
                 )
             }
@@ -145,7 +145,7 @@ class TestErrorsAreDistinguished:
         assert exc.value.retry_after == 42.0
 
     def test_a_rate_limit_without_a_header_still_reports_the_kind(self):
-        client, _ = _client({"https://api.heygen.com/v2/avatars": _Response(429, {})})
+        client, _ = _client({"https://api.heygen.com/v3/avatars": _Response(429, {})})
 
         with pytest.raises(HeyGenReadOnlyError) as exc:
             client.authenticate()
@@ -154,7 +154,7 @@ class TestErrorsAreDistinguished:
         assert exc.value.retry_after is None
 
     def test_an_unknown_look_is_missing_not_broken(self):
-        client, _ = _client({"https://api.heygen.com/v2/avatars/nope": _Response(404, {})})
+        client, _ = _client({"https://api.heygen.com/v3/avatars/looks/nope": _Response(404, {})})
 
         with pytest.raises(HeyGenReadOnlyError) as exc:
             client.look("nope")
@@ -162,7 +162,7 @@ class TestErrorsAreDistinguished:
         assert exc.value.kind == KIND_MISSING
 
     def test_no_error_message_quotes_the_key(self):
-        client, _ = _client({"https://api.heygen.com/v2/avatars": _Response(401, {})})
+        client, _ = _client({"https://api.heygen.com/v3/avatars": _Response(401, {})})
 
         with pytest.raises(HeyGenReadOnlyError) as exc:
             client.authenticate()
@@ -174,7 +174,7 @@ class TestLookLookup:
     def test_a_reported_engine_list_is_parsed(self):
         client, _ = _client(
             {
-                "https://api.heygen.com/v2/avatars/look-1": _Response(
+                "https://api.heygen.com/v3/avatars/looks/look-1": _Response(
                     200,
                     {
                         "data": {
@@ -194,7 +194,7 @@ class TestLookLookup:
 
     def test_an_absent_engine_list_stays_unknown(self):
         client, _ = _client(
-            {"https://api.heygen.com/v2/avatars/look-1": _Response(200, {"data": {}})}
+            {"https://api.heygen.com/v3/avatars/looks/look-1": _Response(200, {"data": {}})}
         )
 
         look = client.look("look-1")
@@ -308,7 +308,7 @@ class TestOnlineReadiness:
         _install_client(
             monkeypatch,
             {
-                "https://api.heygen.com/v2/avatars/look-1": _Response(
+                "https://api.heygen.com/v3/avatars/looks/look-1": _Response(
                     200,
                     {
                         "data": {
@@ -317,7 +317,7 @@ class TestOnlineReadiness:
                         }
                     },
                 ),
-                "https://api.heygen.com/v2/avatars": _Response(200, {"data": {}}),
+                "https://api.heygen.com/v3/avatars": _Response(200, {"data": {}}),
             },
         )
 
@@ -333,11 +333,11 @@ class TestOnlineReadiness:
         _install_client(
             monkeypatch,
             {
-                "https://api.heygen.com/v2/avatars/look-1": _Response(
+                "https://api.heygen.com/v3/avatars/looks/look-1": _Response(
                     200,
                     {"data": {"avatar_id": "avatar-9", "supported_api_engines": ["avatar_iv"]}},
                 ),
-                "https://api.heygen.com/v2/avatars": _Response(200, {"data": {}}),
+                "https://api.heygen.com/v3/avatars": _Response(200, {"data": {}}),
             },
         )
 
@@ -351,10 +351,10 @@ class TestOnlineReadiness:
         _install_client(
             monkeypatch,
             {
-                "https://api.heygen.com/v2/avatars/look-1": _Response(
+                "https://api.heygen.com/v3/avatars/looks/look-1": _Response(
                     200, {"data": {"avatar_id": "someone-else"}}
                 ),
-                "https://api.heygen.com/v2/avatars": _Response(200, {"data": {}}),
+                "https://api.heygen.com/v3/avatars": _Response(200, {"data": {}}),
             },
         )
 
@@ -365,7 +365,7 @@ class TestOnlineReadiness:
         assert _status(report, "provider.look_owner.look_01") == STATUS_BLOCKED
 
     def test_a_rejected_key_blocks_and_skips_the_look_checks(self, online_world, monkeypatch):
-        _install_client(monkeypatch, {"https://api.heygen.com/v2/avatars": _Response(401, {})})
+        _install_client(monkeypatch, {"https://api.heygen.com/v3/avatars": _Response(401, {})})
 
         report = evaluate_readiness(
             "almanya24", online_world["settings"], online=True, studio_mode="alpha_webm"
@@ -377,7 +377,7 @@ class TestOnlineReadiness:
     def test_a_network_failure_only_warns(self, online_world, monkeypatch):
         _install_client(
             monkeypatch,
-            {"https://api.heygen.com/v2/avatars": requests.ConnectionError("no route")},
+            {"https://api.heygen.com/v3/avatars": requests.ConnectionError("no route")},
         )
 
         report = evaluate_readiness(
@@ -410,10 +410,101 @@ class TestOnlineReadiness:
         assert not any(r.area == "provider" for r in report.results)
 
     def test_the_online_report_never_echoes_the_key(self, online_world, monkeypatch):
-        _install_client(monkeypatch, {"https://api.heygen.com/v2/avatars": _Response(401, {})})
+        _install_client(monkeypatch, {"https://api.heygen.com/v3/avatars": _Response(401, {})})
 
         report = evaluate_readiness(
             "almanya24", online_world["settings"], online=True, studio_mode="alpha_webm"
         )
 
         assert "hg-secret-key" not in json.dumps(report.to_dict())
+
+
+class TestWebTemplates:
+    """Web orders clone template videos; those are what must exist and be finished."""
+
+    def _web(self, online_world, side=""):
+        online_world["anchor"].update(
+            submit_via="web",
+            looks=[
+                {
+                    "name": "look_01",
+                    "avatar_look_id": "a" * 32,
+                    "side_look_id": side,
+                    "active": True,
+                }
+            ],
+        )
+
+    def _video(self, status="completed", title="TEMPLATE Shirley"):
+        return _Response(200, {"data": {"id": "x", "status": status, "title": title}})
+
+    def test_finished_front_and_side_templates_pass(self, online_world, monkeypatch):
+        self._web(online_world, side="b" * 32)
+        session = _install_client(
+            monkeypatch,
+            {
+                f"https://api.heygen.com/v3/videos/{'a' * 32}": self._video(),
+                f"https://api.heygen.com/v3/videos/{'b' * 32}": self._video(),
+                "https://api.heygen.com/v3/avatars": _Response(200, {"data": []}),
+            },
+        )
+
+        report = evaluate_readiness(
+            "almanya24", online_world["settings"], online=True, studio_mode="alpha_webm"
+        )
+
+        assert _status(report, "provider.template.look_01.front") == STATUS_PASS
+        assert _status(report, "provider.template.look_01.side") == STATUS_PASS
+        # Templates are not looks: the look endpoint is never asked about them.
+        assert not any("/looks/" in url for url in session.calls)
+
+    def test_an_unfinished_template_blocks(self, online_world, monkeypatch):
+        self._web(online_world)
+        _install_client(
+            monkeypatch,
+            {
+                f"https://api.heygen.com/v3/videos/{'a' * 32}": self._video(status="processing"),
+                "https://api.heygen.com/v3/avatars": _Response(200, {"data": []}),
+            },
+        )
+
+        report = evaluate_readiness(
+            "almanya24", online_world["settings"], online=True, studio_mode="alpha_webm"
+        )
+
+        assert _status(report, "provider.template.look_01.front") == STATUS_BLOCKED
+
+    def test_an_unknown_template_blocks(self, online_world, monkeypatch):
+        self._web(online_world)
+        _install_client(
+            monkeypatch, {"https://api.heygen.com/v3/avatars": _Response(200, {"data": []})}
+        )
+
+        report = evaluate_readiness(
+            "almanya24", online_world["settings"], online=True, studio_mode="alpha_webm"
+        )
+
+        assert _status(report, "provider.template.look_01.front") == STATUS_BLOCKED
+
+
+class TestV3LookFields:
+    def test_group_and_type_are_read(self):
+        client, _ = _client(
+            {
+                "https://api.heygen.com/v3/avatars/looks/look-1": _Response(
+                    200,
+                    {
+                        "data": {
+                            "group_id": "group-7",
+                            "name": "Shirley",
+                            "avatar_type": "studio_avatar",
+                            "supported_api_engines": ["avatar_iii"],
+                        }
+                    },
+                )
+            }
+        )
+
+        look = client.look("look-1")
+
+        assert (look.avatar_id, look.avatar_type) == ("group-7", "studio_avatar")

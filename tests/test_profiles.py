@@ -216,7 +216,7 @@ class TestProfileRegistry:
         anchor = news.stage_config["anchor"]
         assert anchor["provider"] == "heygen"
         assert anchor["engine"] == "avatar_iii"
-        assert anchor["avatar_type"] == "digital_twin"
+        assert anchor["avatar_type"] == "studio_avatar"
         # Ordered in the HeyGen web app as transparent WebM, composited on the Pi.
         assert anchor["submit_via"] == "web"
         assert anchor["output_format"] == "webm"

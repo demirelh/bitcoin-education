@@ -232,27 +232,36 @@ def load_rights_record(path: str | Path) -> RightsRecord:
     return parse_rights_record(data, source_path=file_path)
 
 
+#: HeyGen's own licensed stock presenters: no real person of ours is depicted.
+STOCK_AVATAR_TYPES = frozenset({"studio_avatar"})
+
+
 def rights_problems(
     record: RightsRecord,
     *,
     channel: str,
     territory: str,
     today: date | None = None,
+    avatar_type: str = "",
 ) -> list[str]:
     """Everything that blocks generation under this release.
 
     A list rather than an exception: an operator chasing a release wants to see
     all of it at once, not to rediscover the next missing signature on every run.
+    A stock avatar depicts nobody who could consent, so the personal consent and
+    likeness questions do not apply to it; the licence for synthetic video, the
+    scope, the operator's sign-off and the AI disclosure still do.
     """
     today = today or datetime.now(UTC).date()
     problems: list[str] = []
+    stock = avatar_type.strip().lower() in STOCK_AVATAR_TYPES
 
     if record.revoked:
         on = f" on {record.revoked_on.isoformat()}" if record.revoked_on else ""
         problems.append(f"Consent was revoked{on}: no further generation is permitted")
-    if not record.consent_confirmed:
+    if not stock and not record.consent_confirmed:
         problems.append("consent_confirmed is false: the presenter has not agreed")
-    if not record.voice_likeness_confirmed:
+    if not stock and not record.voice_likeness_confirmed:
         problems.append("voice_likeness_confirmed is false: voice and likeness use is not covered")
     if not record.synthetic_video_confirmed:
         problems.append(

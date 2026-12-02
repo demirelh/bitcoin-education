@@ -56,6 +56,17 @@ class AvatarLook:
     avatar_id: str = ""
     name: str = ""
     supported_api_engines: frozenset[str] | None = None
+    #: ``studio_avatar`` (HeyGen stock), ``photo_avatar``, ... as reported.
+    avatar_type: str = ""
+
+
+@dataclass(frozen=True)
+class TemplateVideo:
+    """A finished video in the account, used as the template a web order clones."""
+
+    video_id: str
+    title: str = ""
+    status: str = ""
 
 
 class HeyGenReadOnlyClient:
@@ -135,7 +146,7 @@ class HeyGenReadOnlyClient:
 
     def authenticate(self) -> None:
         """Confirm the key is accepted, using the cheapest read there is."""
-        self._get("/v2/avatars")
+        self._get("/v3/avatars")
 
     def look(self, look_id: str) -> AvatarLook:
         """Look up one avatar look. Read-only, and free."""
@@ -143,8 +154,21 @@ class HeyGenReadOnlyClient:
             raise HeyGenReadOnlyError(
                 KIND_MISSING, "No look ID given", "Configure a real HeyGen look ID."
             )
-        data = self._get(f"/v2/avatars/{look_id.strip()}")
+        data = self._get(f"/v3/avatars/looks/{look_id.strip()}")
         return _parse_look(look_id.strip(), data)
+
+    def template(self, video_id: str) -> TemplateVideo:
+        """Look up one template video. Read-only, and free."""
+        if not video_id.strip():
+            raise HeyGenReadOnlyError(
+                KIND_MISSING, "No template video ID given", "Configure the template's video ID."
+            )
+        data = self._get(f"/v3/videos/{video_id.strip()}")
+        return TemplateVideo(
+            video_id=video_id.strip(),
+            title=str(data.get("title") or "").strip(),
+            status=str(data.get("status") or "").strip().lower(),
+        )
 
 
 def _retry_after(response) -> float | None:
@@ -170,7 +194,9 @@ def _parse_look(look_id: str, data: dict) -> AvatarLook:
         parsed_engines = None
     return AvatarLook(
         look_id=look_id,
-        avatar_id=str(data.get("avatar_id") or "").strip(),
+        # v3 calls the avatar a group; v2 called it the avatar.
+        avatar_id=str(data.get("group_id") or data.get("avatar_id") or "").strip(),
         name=str(data.get("avatar_name") or data.get("name") or "").strip(),
         supported_api_engines=parsed_engines,
+        avatar_type=str(data.get("avatar_type") or "").strip().lower(),
     )

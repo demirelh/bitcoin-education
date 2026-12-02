@@ -165,7 +165,7 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 ### M3 – Avatar-Pilot
 
 - [x] **Du:** HeyGen-Zugang (Pro-Plan, Web) – Clips werden über die Weboberfläche bestellt (`anchor.submit_via: web`, `btcedu heygen-web-login|check|clip`); Look 1 = Studio-Avatar „Shirley“ (Front, transparente WebM-Vorlage), Avatar III
-- [ ] **Agent:** Bereitschaftsprüfung und Rechte-Datei unterscheiden Stock-, Photo-Avatar und digitalen Zwilling (Growth-Plan Punkt 5); Profil `avatar_type` passend setzen
+- [x] **Agent:** Bereitschaftsprüfung und Rechte-Datei unterscheiden Stock-, Photo-Avatar und digitalen Zwilling (Growth-Plan Punkt 5); Profil `avatar_type` passend setzen – *02.12.: Profil `avatar_type: studio_avatar` (Shirley = HeyGen-Stock); für Stock entfallen Einwilligung und Stimme/Abbild, Lizenz für synthetisches Video, Geltungsbereich, Freigabe und KI-Hinweistext bleiben Pflicht*
 Bildaufbau (Plan vom 01.12.): Moderatorin im Studio neben einer Bildwand mit Themenbild und
 Schlagwort, Zoom in die Wand → Vollbild-Material mit Sprecherstimme, zurück ins Studio. Das Studio
 steckt als Hintergrund in der HeyGen-Vorlage (`opaque_mp4`, keine Freistellung); der Pi setzt das
@@ -203,7 +203,7 @@ mehrere Kameras (lebendiger).
   KI-Hinweis im Bild – *02.12.: harter Schnitt wie bei der tagesschau (kein Zoom), Intro/Outro
   bestehen; KI-Hinweis oben links in jeder Moderationsszene aus `ai_disclosure_text` der
   Rechte-Datei, Render verweigert ohne Text (fail-closed)*
-- [ ] **Agent:** `anchor-readiness --online` auf HeyGen v3 umstellen
+- [x] **Agent:** `anchor-readiness --online` auf HeyGen v3 umstellen – *02.12.: v3-Endpunkte; bei Web-Bestellung werden die Vorlagenvideos (Front, Seite) geprüft statt Looks; echter Lauf: Schlüssel gültig, beide Vorlagen fertig*
 - [ ] **Du:** Rechte-Datei außerhalb des Repos anlegen, KI-Hinweistext freigeben
   (Vorschlag: „Sunucu yapay zekâ ile oluşturulmuştur“)
 - [ ] **Agent:** 3 Folgen mit Avatar `unlisted`, Vergleich der Zuschauerbindung mit/ohne Avatar
@@ -323,7 +323,11 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    an einem Overlay vor „Weiter“ gescheitert, PublishJob `uploading`). Fix ist in einer
    anderen Sitzung in Arbeit (uncommittete Änderungen am Studio-Uploader); danach Entwurf
    fertigstellen oder löschen und neu hochladen.
-7. **Du:** HeyGen-Zugang für den Avatar-Pilot (M3).
+7. **Du/Agent:** Avatar-Pilot (M3) freischalten – `anchor-readiness --online` blockiert noch an:
+   Rechte-Datei fehlt (Du: anlegen inkl. KI-Hinweistext, Vorschlag „Sunucu yapay zekâ ile
+   oluşturulmuştur“), Studio-Kandidat noch nicht aktiv (`manifest.candidate.json` →
+   `manifest.json`), Platzhalter-Looks 2–10 (deaktivieren oder füllen), `auto_publish: true`
+   (für die Pilotfolgen ausschalten, `unlisted` prüfen).
 8. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
    (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook mit
    QA-Freigabe einrichten.
@@ -341,6 +345,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-02 | Bereitschaftsprüfung: Online-Teil auf HeyGen v3, bei Web-Bestellung Prüfung der Vorlagenvideos (echter Lauf: Front und Seite fertig); Stock-Avatar ohne Personen-Einwilligung, KI-Hinweis bleibt Pflicht; Profil `avatar_type: studio_avatar`. Offene Pilot-Blocker: Rechte-Datei, Studio aktivieren, Platzhalter-Looks, auto_publish. 1209 Tests grün. |
 | 2026-12-02 | KI-Hinweis im Bild: `anchorgen` schreibt Pflicht und Text aus der Rechte-Datei ins Anker-Manifest, jede Moderationsszene trägt ihn oben links (Roboto Condensed 28 px, unter der Themenleiste); fehlt der Text trotz Pflicht, verweigert der Render. Wandschlagzeile und Zoom-Übergang nach Abgleich mit der Sendung vom 01.12. gestrichen (tagesschau: Bild ohne Text, harter Schnitt). Veralteter Publisher-Test an `publish_target: production` angepasst. 1199 Tests grün. |
 | 2026-12-02 | Zweite Kamera: die Rückkehr der Moderatorin nach einem Bericht kommt aus der Seitenvorlage (eigener HeyGen-Auftrag, eigener Ledger-Eintrag mit der Seiten-ID, Szenen behalten den Look der Folge) und ist im Studio näher gefasst (Ausschnitt 1360×765). Ohne `side_look_id` bleibt alles frontal. 1111 Tests grün. |
 | 2026-12-02 | Ein HeyGen-Auftrag pro Sendung: alle Moderationsszenen als eine Tonspur (PCM, 1 s Abstand, Teile mit der TTS-Pause), ein Ledger-Eintrag, ein Budget-Check; jede Szene bekommt Start und Länge im gemeinsamen Clip, der Compositor liest nur dieses Fenster (kein Neukodieren). Behebt nebenbei, dass Szenen mit mehreren Tonteilen nur einen Clip zeigten. Mit echtem Shirley-Clip geprüft (Fenster bildgenau). 1108 Tests grün. |

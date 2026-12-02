@@ -592,15 +592,24 @@ def render_scene_chapter(
         display_media_hash = _file_digest(media.path) if media else ""
 
         avatar_clip: Path | None = None
+        avatar_window = (0.0, 0.0)
         look_id = ""
         avatar_clip_hash = ""
         studio: StudioManifest | None = None
         if shows_presenter(ctx, scene):
             studio = require_studio(ctx)
             avatar_clip, look_id = resolve_avatar_clip(ctx, scene)
-            avatar_clip_hash = str(
-                (ctx.anchor_clips.get(scene.scene_id) or {}).get("content_hash") or ""
-            ) or _file_digest(avatar_clip)
+            clip_entry = ctx.anchor_clips.get(scene.scene_id) or {}
+            avatar_clip_hash = str(clip_entry.get("content_hash") or "") or _file_digest(
+                avatar_clip
+            )
+            avatar_window = (
+                float(clip_entry.get("clip_offset_seconds") or 0.0),
+                float(clip_entry.get("clip_duration_seconds") or 0.0),
+            )
+            if avatar_window[1] > 0:
+                # Scenes of one batch clip share its hash; the window tells them apart.
+                avatar_clip_hash += f"@{avatar_window[0]:.3f}+{avatar_window[1]:.3f}"
 
         content_hash = scene_content_hash(
             ctx,
@@ -625,6 +634,7 @@ def render_scene_chapter(
                     studio=studio,
                     scene=scene,
                     avatar_clip=avatar_clip,
+                    avatar_window=avatar_window,
                     media=media,
                     silent_audio=silent_audio,
                     shot_path=shot_path,
@@ -806,6 +816,7 @@ def _render_studio_shot(
     index: int,
     create_segment,
     create_video_segment,
+    avatar_window: tuple[float, float] = (0.0, 0.0),
 ) -> bool:
     """Composite the presenter into the studio, then apply chapter overlays.
 
@@ -831,6 +842,8 @@ def _render_studio_shot(
         background_override=template_background(studio, scene.template_id),
         duration_seconds=shot_duration,
         template_id=scene.template_id,
+        avatar_offset_seconds=avatar_window[0],
+        avatar_duration_seconds=avatar_window[1],
     )
     try:
         composite = composite_studio_scene(

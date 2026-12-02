@@ -192,8 +192,9 @@ mehrere Kameras (lebendiger).
   HeyGen-Ton und vor dem Kapitelton, Szenendauer und Zeitleiste mitführen
 - [ ] **Agent:** Front- und Seitenkamera auf zwei HeyGen-Vorlagen abbilden (Shirley Front
   `85355ebb…`, Seite `bb920e41…`)
-- [ ] **Agent:** ein HeyGen-Auftrag pro Sendung (Moderationsteile zu einer Tonspur, danach
-  schneiden) statt 14 Einzelaufträge (≈ 1 h → ≈ 8 min)
+- [x] **Agent:** ein HeyGen-Auftrag pro Sendung (Moderationsteile zu einer Tonspur, danach
+  schneiden) statt 14 Einzelaufträge (≈ 1 h → ≈ 8 min) – Profil `anchor.batch_orders`,
+  Grenze `batch_max_seconds: 300`; Szenen spielen ihr Zeitfenster im gemeinsamen Clip
 - [ ] **Agent:** Übergang Studio → Vollbild als Zoom in die Bildwand, Intro-/Outro-Sting,
   KI-Hinweis im Bild
 - [ ] **Agent:** `anchor-readiness --online` auf HeyGen v3 umstellen
@@ -333,6 +334,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-02 | Ein HeyGen-Auftrag pro Sendung: alle Moderationsszenen als eine Tonspur (PCM, 1 s Abstand, Teile mit der TTS-Pause), ein Ledger-Eintrag, ein Budget-Check; jede Szene bekommt Start und Länge im gemeinsamen Clip, der Compositor liest nur dieses Fenster (kein Neukodieren). Behebt nebenbei, dass Szenen mit mehreren Tonteilen nur einen Clip zeigten. Mit echtem Shirley-Clip geprüft (Fenster bildgenau). 1108 Tests grün. |
 | 2026-12-02 | Sprechpause der Eröffnung: Manifest-Feld `moves.*.lead_in` (Kandidat 2,5 s); `anchorgen` setzt die Stille vor den HeyGen-Ton der Eröffnungsszene (Hash = Take + Pause, kein Doppelkauf), der Renderer vor den Kapitelton, Eröffnungsszene, Kapiteldauer, Zeitleiste und Untertitel rücken mit. 1049 Szenen-/Render-/Anker-/Studio-Tests grün. |
 | 2026-12-02 | Studio als Kandidat im Repo (`assets/almanya24/studio/`, WebP, ≈ 1,4 MB) samt Builder; Eröffnungs-Kamerafahrt im Compositor (`moves`, Pillow-Bildpfad, 10 s Szene ≈ 80 s auf dem Pi wie die normale Szene; reiner ffmpeg-Graph brauchte > 6 min und füllte den Speicher, abgebrochen). Wandfugen auf halbe Stärke (Vergleich tagesschau). 754 Studio-/Szenen-/Anker-Tests grün. |
 | 2026-12-01 | Moderatorin: Annie verworfen (wirkt künstlich), gewählt **Shirley** (gefilmter HeyGen-Studio-Avatar, stehend bis zum Knie, Avatar III). Vorlagen transparent: Front `85355ebb…`, Seite `bb920e41…` (je 1 Credit). Profil `look_01` = Shirley Front. Studio aus generiertem Studiofoto (Ideogram + Hochskalierung, ≈ 0,8 USD), Eröffnung als Kamerafahrt mit Tiefe und Schärfeverlagerung, Sprechbeginn nach 2,5 s Stille im HeyGen-Ton. Prototypen in `/tmp/a24`, noch nicht in der Pipeline. fal.ai-Guthaben (Flux) leer. |

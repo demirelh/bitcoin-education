@@ -120,6 +120,11 @@ class AnchorConfig:
     #: "api" orders clips through the API wallet, "web" through the web app's
     #: plan credits (``HeyGenWebService``). Status and download use the API either way.
     submit_via: str = "api"
+    #: Order every presenter scene of a bulletin as one clip and cut it by time,
+    #: instead of one order per scene (each web order waits minutes in a queue).
+    batch_orders: bool = False
+    #: Longest single order; a longer bulletin is split into several.
+    batch_max_seconds: float = 300.0
 
     @property
     def active_looks(self) -> tuple[PresenterLook, ...]:
@@ -435,4 +440,8 @@ def _resolve_heygen(profile_config: dict, settings: Settings, max_cost_usd: floa
         rights=parse_rights(profile_config.get("rights")),
         review_required=_as_bool(profile_config.get("review_required"), False),
         submit_via=submit_via,
+        batch_orders=_as_bool(profile_config.get("batch_orders"), False),
+        batch_max_seconds=_bounded_float(
+            profile_config.get("batch_max_seconds", 300.0), "batch_max_seconds", 30.0, 1800.0
+        ),
     )

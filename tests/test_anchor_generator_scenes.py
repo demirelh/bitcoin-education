@@ -89,6 +89,8 @@ def profiles_dir(tmp_path):
         anchor = (data.get("stage_config") or {}).get("anchor")
         if isinstance(anchor, dict) and isinstance(anchor.get("studio"), dict):
             anchor["studio"]["asset_dir"] = str(studio_dir)
+            # These tests pin the per-scene ledger; batch orders are tested below.
+            anchor["batch_orders"] = False
         (target / profile_file.name).write_text(
             yaml.safe_dump(data, allow_unicode=True), encoding="utf-8"
         )
@@ -781,3 +783,114 @@ class TestOpeningLeadIn:
         assert _with_lead_in(
             [opening], self._config(tmp_path / "zero", lead_in=0.0), tmp_path, anchor_dir
         ) == [opening]
+
+
+class TestBatchOrders:
+    """One order for the whole bulletin, cut back into scenes by time."""
+
+    @staticmethod
+    def _sine(path: Path, seconds: float) -> None:
+        import subprocess
+
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=duration={seconds}",
+             "-ar", "44100", "-ac", "1", str(path)],
+            check=True, timeout=120,
+        )
+
+    def _episode(self, settings, scenes, parts=None):
+        import shutil
+
+        if shutil.which("ffmpeg") is None:
+            pytest.skip("ffmpeg is not installed")
+        outputs_dir = _write_episode_files(settings, scenes, parts_by_chapter=parts)
+        manifest = json.loads((outputs_dir / "tts" / "manifest.json").read_text())
+        for segment in manifest["segments"]:
+            for part in segment["metadata"]["speaker_parts"]:
+                self._sine(outputs_dir / "tts" / "parts" / part["file"], part["duration_seconds"])
+        return outputs_dir
+
+    def _run_batched(self, session, settings, service, max_seconds=300.0):
+        from btcedu.core import anchor_generator
+
+        original = anchor_generator._resolve_anchor_config
+
+        def batched(episode, s):
+            return replace(original(episode, s), batch_orders=True, batch_max_seconds=max_seconds)
+
+        with patch.object(anchor_generator, "_resolve_anchor_config", side_effect=batched):
+            return _run(session, settings, service)
+
+    def test_the_whole_bulletin_is_one_order(self, session, settings, episode):
+        self._episode(settings, _default_scenes())
+        service = FakeAnchorService(Path(settings.outputs_dir), LOOK_ID)
+
+        self._run_batched(session, settings, service)
+
+        assert service.submissions == ["batch_00"]
+        scenes = {e["scene_id"]: e for e in _manifest(settings)["scenes"]}
+        assert set(scenes) == {"sc_001", "sc_003"}
+        first, second = scenes["sc_001"], scenes["sc_003"]
+        assert first["video_path"] == second["video_path"]
+        assert first["clip_offset_seconds"] == 0.0
+        assert first["clip_duration_seconds"] == pytest.approx(6.0, abs=0.1)
+        # The second scene starts after the first and the one-second gap.
+        assert second["clip_offset_seconds"] == pytest.approx(
+            first["clip_duration_seconds"] + 1.0, abs=0.01
+        )
+        assert len(episode_jobs(session, EPISODE_ID)) == 1
+
+    def test_a_rerun_buys_nothing(self, session, settings, episode):
+        self._episode(settings, _default_scenes())
+        service = FakeAnchorService(Path(settings.outputs_dir), LOOK_ID)
+        self._run_batched(session, settings, service)
+
+        self._run_batched(session, settings, service)
+
+        assert service.submissions == ["batch_00"]
+
+    def test_a_long_bulletin_is_split_at_the_limit(self, session, settings, episode):
+        self._episode(settings, _default_scenes())
+        service = FakeAnchorService(Path(settings.outputs_dir), LOOK_ID)
+
+        self._run_batched(session, settings, service, max_seconds=10.0)
+
+        assert service.submissions == ["batch_00", "batch_01"]
+        scenes = {e["scene_id"]: e for e in _manifest(settings)["scenes"]}
+        assert scenes["sc_003"]["clip_id"] == "batch_01"
+        assert scenes["sc_003"]["clip_offset_seconds"] == 0.0
+
+    def test_a_scene_of_several_takes_keeps_its_pause(self, session, settings, episode):
+        scenes = [_scene("sc_001", "ch_01", 1, ROLE_ANCHOR, [0, 1])]
+        parts = {
+            "ch_01": [
+                {"file": "ch_01_p00.mp3", "duration_seconds": 2.0, "speaker_role": ROLE_ANCHOR},
+                {"file": "ch_01_p01.mp3", "duration_seconds": 1.0, "speaker_role": ROLE_ANCHOR},
+            ]
+        }
+        self._episode(settings, scenes, parts)
+        service = FakeAnchorService(Path(settings.outputs_dir), LOOK_ID)
+
+        self._run_batched(session, settings, service)
+
+        (entry,) = _manifest(settings)["scenes"]
+        # Both takes and the 0.35 s TTS pause between them, in one clip.
+        assert entry["clip_duration_seconds"] == pytest.approx(3.35, abs=0.1)
+
+    def test_joined_audio_is_exact_to_the_sample(self, tmp_path):
+        import shutil
+        import wave
+
+        from btcedu.services.ffmpeg_service import join_audio
+
+        if shutil.which("ffmpeg") is None:
+            pytest.skip("ffmpeg is not installed")
+        first, second = tmp_path / "a.wav", tmp_path / "b.wav"
+        self._sine(first, 1.0)
+        self._sine(second, 0.5)
+        joined = tmp_path / "joined.wav"
+
+        join_audio([str(first), str(second)], str(joined), [0.25])
+
+        with wave.open(str(joined), "rb") as handle:
+            assert handle.getnframes() == round(1.75 * 44100)

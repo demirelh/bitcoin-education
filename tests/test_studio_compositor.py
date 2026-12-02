@@ -24,6 +24,7 @@ from btcedu.services.studio_compositor import (
     DisplayMedia,
     StudioCompositeError,
     StudioCompositeRequest,
+    _avatar_input_args,
     _pix_fmt_has_alpha,
     build_composite_command,
     camera_move_for,
@@ -855,3 +856,48 @@ class TestCameraMove:
         # The topic medium shows through the cut-out wall.
         top = pixel(last, 300, 20)
         assert top[1] > top[0] and top[1] > top[2]
+
+
+class TestSharedClipWindow:
+    """A bulletin ordered as one clip: each scene plays its own window of it."""
+
+    def test_the_window_is_read_before_decoding(self):
+        assert _avatar_input_args("p.webm", 2.0, 1.5) == [
+            "-ss", "2", "-t", "1.5", "-c:v", "libvpx-vp9", "-i", "p.webm",
+        ]
+        assert _avatar_input_args("p.webm") == ["-c:v", "libvpx-vp9", "-i", "p.webm"]
+
+    def test_the_scene_shows_its_window_and_holds_its_last_frame(self, media, tmp_path):
+        # Red for 1 s, blue for 0.5 s, green after: the scene's window is the blue part.
+        clip = tmp_path / "bulletin.mov"
+        _run([FFMPEG, "-v", "error", "-y",
+              "-f", "lavfi", "-i", "color=c=red:s=64x120:d=1:r=25",
+              "-f", "lavfi", "-i", "color=c=blue:s=64x120:d=0.5:r=25",
+              "-f", "lavfi", "-i", "color=c=green:s=64x120:d=1:r=25",
+              "-filter_complex", "[0:v][1:v][2:v]concat=n=3:v=1:a=0,format=argb[v]",
+              "-map", "[v]", "-c:v", "qtrle", str(clip)])
+
+        result = composite_studio_scene(
+            StudioCompositeRequest(
+                manifest=_manifest(media["studio"]),
+                audio_path=media["narration"],
+                output_path=str(tmp_path / "window.mp4"),
+                scene_id="window",
+                avatar_clip=str(clip),
+                avatar_offset_seconds=1.0,
+                avatar_duration_seconds=0.5,
+            )
+        )
+
+        def presenter_pixel(at: float) -> tuple:
+            frame = subprocess.run(
+                [FFMPEG, "-v", "error", "-ss", str(at), "-i", result.output_path,
+                 "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                capture_output=True, timeout=120, check=True,
+            ).stdout
+            offset = (120 * WIDTH + 70) * 3  # inside the presenter (x 38..101, y 60..179)
+            return tuple(frame[offset : offset + 3])
+
+        early, late = presenter_pixel(0.2), presenter_pixel(1.3)
+        assert early[2] > 150 and early[0] < 80  # blue, not the red start of the clip
+        assert late[2] > 150 and late[1] < 80  # still blue: held, never the green after it

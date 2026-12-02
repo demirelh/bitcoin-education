@@ -58,6 +58,12 @@ class TestAlmanya24Profile:
         # composited into a studio of known geometry.
         assert config.aspect_ratio == "16:9"
 
+    def test_a_bulletin_is_ordered_as_one_clip(self, settings):
+        config = resolve_anchor_config("tagesschau_tr", settings)
+
+        assert config.batch_orders is True
+        assert config.batch_max_seconds == 300
+
     def test_concurrency_stays_below_the_provider_ceiling(self, settings):
         config = resolve_anchor_config("tagesschau_tr", settings)
 

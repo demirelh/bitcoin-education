@@ -256,6 +256,10 @@ stage_config:
     submit_via: web
     output_format: webm
     studio_mode: composite
+    # All presenter scenes of a bulletin go out as one order and are cut by
+    # time; one web order waits several minutes, a dozen of them over an hour.
+    batch_orders: true
+    batch_max_seconds: 300
     resolution: 1080p
     # A fixed frame, not `auto`: the presenter is composited into a studio of
     # known geometry, so the clip must not come back in the source's ratio.

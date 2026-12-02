@@ -30,7 +30,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -94,6 +94,10 @@ class StudioCompositeRequest:
     background_override: str | None = None
     duration_seconds: float | None = None
     template_id: str = ""
+    #: The scene's window in a presenter clip shared by the whole bulletin;
+    #: a duration of 0 plays the clip from its start.
+    avatar_offset_seconds: float = 0.0
+    avatar_duration_seconds: float = 0.0
 
 
 @dataclass
@@ -294,11 +298,14 @@ def _camera_filter(
     return f"perspective={points}:interpolation=linear:sense=source:eval=frame,setsar=1"
 
 
-def _avatar_input_args(path: str) -> list[str]:
+def _avatar_input_args(path: str, offset: float = 0.0, length: float = 0.0) -> list[str]:
+    window: list[str] = []
+    if length > 0:
+        window = ["-ss", _num(max(0.0, offset)), "-t", _num(length)]
     # ffmpeg's native VP9 decoder drops the alpha plane; only libvpx keeps it.
     if Path(path).suffix.lower() == ".webm":
-        return ["-c:v", "libvpx-vp9", "-i", path]
-    return ["-i", path]
+        return [*window, "-c:v", "libvpx-vp9", "-i", path]
+    return [*window, "-i", path]
 
 
 def _corner_bbox(corners: tuple[tuple[int, int], ...]) -> Rect:
@@ -422,7 +429,11 @@ def build_composite_command(
         current = "withshadow"
 
     if request.avatar_clip and not opaque_presenter:
-        args += _avatar_input_args(str(request.avatar_clip))
+        args += _avatar_input_args(
+            str(request.avatar_clip),
+            request.avatar_offset_seconds,
+            request.avatar_duration_seconds,
+        )
         avatar_index = index
         index += 1
         presenter = manifest.presenter
@@ -582,13 +593,15 @@ def _move_world(request: StudioCompositeRequest, move: CameraMove) -> Image.Imag
     return base.convert("RGB")
 
 
-def _presenter_decoder(clip: str, scale: float, fps: int) -> tuple[list[str], tuple[int, int]]:
+def _presenter_decoder(
+    clip: str, scale: float, fps: int, offset: float = 0.0, length: float = 0.0
+) -> tuple[list[str], tuple[int, int]]:
     streams = [s for s in _ffprobe_streams(clip) if s.get("codec_type") == "video"]
     if not streams:
         raise StudioCompositeError(f"No video stream in {clip}")
     width = max(2, round(int(streams[0].get("width") or 0) * scale / 2) * 2)
     height = max(2, round(int(streams[0].get("height") or 0) * scale / 2) * 2)
-    cmd = ["ffmpeg", "-nostdin", "-v", "error", *_avatar_input_args(clip)]
+    cmd = ["ffmpeg", "-nostdin", "-v", "error", *_avatar_input_args(clip, offset, length)]
     cmd += ["-vf", f"fps={_num(fps)},scale={width}:{height}:flags=bicubic"]
     cmd += ["-f", "rawvideo", "-pix_fmt", "rgba", "-"]
     return cmd, (width, height)
@@ -615,7 +628,11 @@ def _render_camera_move(
     anchor_y = end.y + presenter.anchor_y * end.height / height
     world = _move_world(request, move)
     decode_cmd, (clip_w, clip_h) = _presenter_decoder(
-        str(request.avatar_clip), presenter.scale, fps
+        str(request.avatar_clip),
+        presenter.scale,
+        fps,
+        request.avatar_offset_seconds,
+        request.avatar_duration_seconds,
     )
     frame_bytes = clip_w * clip_h * 4
     total = max(1, round(duration * fps))
@@ -782,17 +799,7 @@ def composite_studio_scene(
     # next run would treat as finished. The real suffix is kept because ffmpeg
     # picks the muxer from it; the leading dot keeps it out of media globs.
     temp_path = output_path.with_name(f".{output_path.stem}.part{output_path.suffix}")
-    build_request = StudioCompositeRequest(
-        manifest=manifest,
-        audio_path=request.audio_path,
-        output_path=str(temp_path),
-        scene_id=request.scene_id,
-        avatar_clip=request.avatar_clip,
-        display_media=request.display_media,
-        background_override=request.background_override,
-        duration_seconds=request.duration_seconds,
-        template_id=request.template_id,
-    )
+    build_request = replace(request, output_path=str(temp_path))
     if move is not None:
         cmd, used_perspective = build_move_encode_command(build_request, duration), False
     else:

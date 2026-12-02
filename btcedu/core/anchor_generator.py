@@ -85,6 +85,10 @@ class SceneAnchorEntry:
     #: SHA-256 of the clip's bytes. The manifest names a path; this says which
     #: file that path has to be, and every later gate compares against it.
     file_sha256: str = ""
+    #: Where this scene sits in a clip shared by the whole bulletin (batch
+    #: orders); a duration of 0 means the scene owns the whole file.
+    clip_offset_seconds: float = 0.0
+    clip_duration_seconds: float = 0.0
 
 
 @dataclass
@@ -698,6 +702,135 @@ def _with_lead_in(
     return padded
 
 
+#: Silence between two scenes in a batch order; she simply waits through it.
+BATCH_GAP_SECONDS = 1.0
+
+
+@dataclass(frozen=True)
+class _BatchSlot:
+    """One scene's place inside a clip ordered for the whole bulletin."""
+
+    scene_id: str
+    chapter_id: str
+    speaker_role: str
+    template_id: str
+    member_clip_ids: tuple[str, ...]
+    audio_rel_path: str
+    audio_hash: str
+    offset_seconds: float
+    duration_seconds: float
+
+
+def _wav_seconds(path: Path) -> float:
+    import wave
+
+    with wave.open(str(path), "rb") as handle:
+        return handle.getnframes() / float(handle.getframerate())
+
+
+def _digest(payload) -> str:
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _batch_units(
+    units: list[_AnchorUnit],
+    tts_manifest: dict,
+    outputs_dir: Path,
+    anchor_dir: Path,
+    max_seconds: float,
+) -> tuple[list[_AnchorUnit], dict[str, list[_BatchSlot]]]:
+    """Join the presenter's scenes into as few orders as the length limit allows.
+
+    A scene's parts keep the pause TTS puts between them, scenes are separated
+    by a second of silence, and each scene records where it sits in the joined
+    clip so the renderer can cut it by time. Everything is joined as PCM, so
+    those positions are exact to the sample. The hashes name the takes and the
+    layout, never the encoded bytes, so a re-run cannot buy the same clip twice.
+    """
+    from btcedu.services.ffmpeg_service import join_audio
+
+    pauses = {
+        str(entry.get("chapter_id")): float(
+            (entry.get("metadata") or {}).get("pause_seconds") or 0.35
+        )
+        for entry in tts_manifest.get("segments", [])
+    }
+    batch_dir = anchor_dir / "batch"
+
+    by_scene: dict[str, list[_AnchorUnit]] = {}
+    for unit in units:
+        by_scene.setdefault(unit.scene_id, []).append(unit)
+
+    pieces: list[tuple[list[_AnchorUnit], Path, str, float]] = []
+    for scene_id, members in by_scene.items():
+        members = sorted(members, key=lambda u: u.part_index)
+        pause = pauses.get(members[0].chapter_id, 0.35)
+        path = batch_dir / f"{scene_id}.wav"
+        join_audio(
+            [str(m.audio_abs_path) for m in members], str(path), [pause] * (len(members) - 1)
+        )
+        digest = _digest({"takes": [m.audio_hash for m in members], "pause": pause})
+        pieces.append((members, path, digest, _wav_seconds(path)))
+
+    groups: list[list[tuple[list[_AnchorUnit], Path, str, float]]] = [[]]
+    length = 0.0
+    for piece in pieces:
+        added = piece[3] + (BATCH_GAP_SECONDS if groups[-1] else 0.0)
+        if groups[-1] and length + added > max_seconds:
+            groups.append([])
+            length, added = 0.0, piece[3]
+        groups[-1].append(piece)
+        length += added
+
+    batch_units: list[_AnchorUnit] = []
+    slots: dict[str, list[_BatchSlot]] = {}
+    for index, group in enumerate(groups):
+        clip_id = f"batch_{index:02d}"
+        joined = batch_dir / f"{clip_id}.wav"
+        join_audio(
+            [str(piece[1]) for piece in group], str(joined), [BATCH_GAP_SECONDS] * (len(group) - 1)
+        )
+        audio = batch_dir / f"{clip_id}.mp3"
+        join_audio([str(joined)], str(audio), [])
+        cursor = 0.0
+        group_slots: list[_BatchSlot] = []
+        for members, path, digest, seconds in group:
+            first = members[0]
+            group_slots.append(
+                _BatchSlot(
+                    scene_id=first.scene_id,
+                    chapter_id=first.chapter_id,
+                    speaker_role=first.speaker_role,
+                    template_id=first.template_id,
+                    member_clip_ids=tuple(m.clip_id for m in members),
+                    audio_rel_path=str(path.relative_to(outputs_dir)),
+                    audio_hash=digest,
+                    offset_seconds=round(cursor, 3),
+                    duration_seconds=round(seconds, 3),
+                )
+            )
+            cursor += seconds + BATCH_GAP_SECONDS
+        batch_units.append(
+            _AnchorUnit(
+                scene_id=clip_id,
+                clip_id=clip_id,
+                chapter_id=group_slots[0].chapter_id,
+                speaker_role=group_slots[0].speaker_role,
+                template_id="batch",
+                part_index=0,
+                audio_rel_path=str(audio.relative_to(outputs_dir)),
+                audio_abs_path=audio,
+                audio_hash=_digest(
+                    [[s.scene_id, s.audio_hash, s.offset_seconds] for s in group_slots]
+                ),
+                text_hash=_digest([m.text_hash for piece in group for m in piece[0]]),
+                expected_duration_seconds=round(_wav_seconds(joined), 3),
+            )
+        )
+        slots[clip_id] = group_slots
+    return batch_units, slots
+
+
 def _resolve_look(
     session: Session,
     episode_id: str,
@@ -785,12 +918,25 @@ def _generate_anchors_from_plan(
     _refuse_if_overridden(session, episode_id)
     if not settings.dry_run:
         units = _with_lead_in(units, config, outputs_dir, anchor_dir)
+    batch_slots: dict[str, list[_BatchSlot]] = {}
+    if config.batch_orders and not settings.dry_run:
+        units, batch_slots = _batch_units(
+            units, tts_manifest, outputs_dir, anchor_dir, config.batch_max_seconds
+        )
 
     look_id = _resolve_look(session, episode_id, config, plan, settings.outputs_dir)
     # A confirmed regeneration is the only thing that makes an already paid
     # scene different work; it changes the content hash rather than sneaking
     # a second job past the ledger's uniqueness rule.
     revisions = episode_revisions(session, episode_id)
+
+    def revision_of(clip_id: str) -> int:
+        slots = batch_slots.get(clip_id)
+        if not slots:
+            return revisions.get(clip_id, 0)
+        # Re-generating any scene of a batch re-orders the batch.
+        return sum(revisions.get(member, 0) for s in slots for member in s.member_clip_ids)
+
     anchor_dir.mkdir(parents=True, exist_ok=True)
     service = _create_anchor_service(config, settings, anchor_dir, avatar_id=look_id)
 
@@ -805,7 +951,7 @@ def _generate_anchors_from_plan(
             output_format=config.output_format,
             resolution=config.resolution,
             aspect_ratio=config.aspect_ratio,
-            generation_revision=revisions.get(unit.clip_id, 0),
+            generation_revision=revision_of(unit.clip_id),
         )
         for unit in units
     }
@@ -981,30 +1127,61 @@ def _generate_anchors_from_plan(
         for outcome in run_result.outcomes:
             unit = by_scene[outcome.scene_id]
             relative_video = outcome.video_path.relative_to(outputs_dir)
-            entries.append(
-                SceneAnchorEntry(
-                    scene_id=unit.scene_id,
-                    clip_id=unit.clip_id,
-                    chapter_id=unit.chapter_id,
-                    speaker_role=unit.speaker_role,
-                    template_id=unit.template_id,
-                    avatar_look_id=look_id,
-                    part_index=unit.part_index,
-                    audio_path=unit.audio_rel_path,
-                    audio_hash=unit.audio_hash,
-                    content_hash=hashes[unit.clip_id],
-                    provider=config.provider,
-                    provider_job_id=outcome.provider_job_id,
-                    status=AvatarJobStatus.COMPLETED.value,
-                    video_path=str(relative_video),
-                    duration_seconds=outcome.duration_seconds,
-                    size_bytes=outcome.size_bytes,
-                    cost_usd=outcome.cost_usd,
-                    output_format=outcome.output_format,
-                    mime_type=outcome.mime_type,
-                    file_sha256=outcome.file_sha256,
+            slots = batch_slots.get(unit.clip_id)
+            if slots:
+                ordered = sum(slot.duration_seconds for slot in slots) or 1.0
+                entries.extend(
+                    SceneAnchorEntry(
+                        scene_id=slot.scene_id,
+                        clip_id=unit.clip_id,
+                        chapter_id=slot.chapter_id,
+                        speaker_role=slot.speaker_role,
+                        template_id=slot.template_id,
+                        avatar_look_id=look_id,
+                        part_index=0,
+                        audio_path=slot.audio_rel_path,
+                        audio_hash=slot.audio_hash,
+                        content_hash=hashes[unit.clip_id],
+                        provider=config.provider,
+                        provider_job_id=outcome.provider_job_id,
+                        status=AvatarJobStatus.COMPLETED.value,
+                        video_path=str(relative_video),
+                        duration_seconds=slot.duration_seconds,
+                        size_bytes=outcome.size_bytes,
+                        cost_usd=round(outcome.cost_usd * slot.duration_seconds / ordered, 6),
+                        output_format=outcome.output_format,
+                        mime_type=outcome.mime_type,
+                        file_sha256=outcome.file_sha256,
+                        clip_offset_seconds=slot.offset_seconds,
+                        clip_duration_seconds=slot.duration_seconds,
+                    )
+                    for slot in slots
                 )
-            )
+            else:
+                entries.append(
+                    SceneAnchorEntry(
+                        scene_id=unit.scene_id,
+                        clip_id=unit.clip_id,
+                        chapter_id=unit.chapter_id,
+                        speaker_role=unit.speaker_role,
+                        template_id=unit.template_id,
+                        avatar_look_id=look_id,
+                        part_index=unit.part_index,
+                        audio_path=unit.audio_rel_path,
+                        audio_hash=unit.audio_hash,
+                        content_hash=hashes[unit.clip_id],
+                        provider=config.provider,
+                        provider_job_id=outcome.provider_job_id,
+                        status=AvatarJobStatus.COMPLETED.value,
+                        video_path=str(relative_video),
+                        duration_seconds=outcome.duration_seconds,
+                        size_bytes=outcome.size_bytes,
+                        cost_usd=outcome.cost_usd,
+                        output_format=outcome.output_format,
+                        mime_type=outcome.mime_type,
+                        file_sha256=outcome.file_sha256,
+                    )
+                )
             if outcome.action == "reuse":
                 continue
             session.add(

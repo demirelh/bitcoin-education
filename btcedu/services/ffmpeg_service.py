@@ -2245,6 +2245,40 @@ def prepend_silence(
         raise RuntimeError(f"Could not prepend silence (exit {returncode}): {stderr[-400:]}")
 
 
+def join_audio(
+    inputs: list[str], output_path: str, gaps: list[float], timeout_seconds: int = 300
+) -> None:
+    """Concatenate audio as 44.1 kHz mono, ``gaps[i]`` of silence after input i.
+
+    ``.wav`` is written as PCM, so its length is exact to the sample; any other
+    suffix as MP3.
+    """
+    if not inputs or len(gaps) != len(inputs) - 1:
+        raise ValueError("join_audio needs one gap fewer than inputs")
+    cmd = ["ffmpeg", "-y"]
+    for path in inputs:
+        cmd += ["-i", path]
+    filters: list[str] = []
+    labels: list[str] = []
+    for index in range(len(inputs)):
+        filters.append(f"[{index}:a]aresample=44100,aformat=channel_layouts=mono[a{index}]")
+        labels.append(f"[a{index}]")
+        if index < len(gaps) and gaps[index] > 0:
+            filters.append(f"anullsrc=r=44100:cl=mono:d={gaps[index]:.3f}[g{index}]")
+            labels.append(f"[g{index}]")
+    filters.append(f"{''.join(labels)}concat=n={len(labels)}:v=0:a=1[out]")
+    cmd += ["-filter_complex", ";".join(filters), "-map", "[out]"]
+    if Path(output_path).suffix.lower() == ".wav":
+        cmd += ["-c:a", "pcm_s16le", output_path]
+    else:
+        cmd += ["-c:a", "libmp3lame", "-b:a", "192k", output_path]
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    returncode, stderr = _run_ffmpeg(cmd, timeout_seconds)
+    if returncode != 0:
+        Path(output_path).unlink(missing_ok=True)
+        raise RuntimeError(f"Could not join audio (exit {returncode}): {stderr[-400:]}")
+
+
 # ---------------------------------------------------------------------------
 # Frame extraction & style filtering (frame-extraction pipeline)
 # ---------------------------------------------------------------------------

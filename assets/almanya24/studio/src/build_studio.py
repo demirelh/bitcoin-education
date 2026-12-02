@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 STUDIO = Path(__file__).resolve().parents[1]
 WORLD_SCALE = 1.2  # the medium shot is 1:1 pixels of the world
@@ -28,8 +28,30 @@ def _close(mask: np.ndarray, size: int = 9) -> np.ndarray:
     return np.asarray(image) > 127
 
 
+def _envelope(values: np.ndarray, *, lower: bool, tolerance: float = 6.0) -> np.ndarray:
+    """The wall edge per column: measured where visible, fitted where something covers it.
+
+    Whatever stands in front of the wall (the desk) only ever moves the measured
+    edge inward, so the fit keeps the outermost points and drops the rest.
+    """
+    x = np.arange(values.size) / values.size
+    keep = values > 0
+    for _ in range(8):
+        predicted = np.polyval(np.polyfit(x[keep], values[keep], 3), x)
+        outer = values >= predicted - tolerance if lower else values <= predicted + tolerance
+        keep = (values > 0) & outer
+    agrees = keep & (np.abs(values - predicted) <= tolerance)
+    return np.where(agrees, values, predicted)
+
+
+def _open(mask: np.ndarray, size: int) -> np.ndarray:
+    image = Image.fromarray((mask * 255).astype(np.uint8))
+    image = image.filter(ImageFilter.MinFilter(size)).filter(ImageFilter.MaxFilter(size))
+    return np.asarray(image) > 127
+
+
 def wall_mask(rgb: np.ndarray) -> np.ndarray:
-    """The bright blue LED wall: its top and base are smooth curves."""
+    """The bright blue LED wall between the ceiling and its base, minus the desk."""
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     lum = 0.299 * r + 0.587 * g + 0.114 * b
     raw = _close((b > r + 18) & (lum > 95))
@@ -38,20 +60,35 @@ def wall_mask(rgb: np.ndarray) -> np.ndarray:
     cols = np.arange(raw.shape[1])
     tops = np.array([np.argmax(run[:, c]) if run[:, c].any() else -1 for c in cols])
     bases = np.array([np.where(run[:, c])[0].max() if run[:, c].any() else -1 for c in cols])
-    good = bases > 0
-    # Light streaks break the run in some columns, so fit the curves on the
-    # intact ones and apply them everywhere.
-    fit = np.polyfit(cols[good], bases[good], 2)
-    residual = np.abs(np.polyval(fit, cols[good]) - bases[good])
-    keep = residual < np.percentile(residual, 60)
-    fit_base = np.polyfit(cols[good][keep], bases[good][keep], 2)
-    fit_top = np.polyfit(cols[good][keep], tops[good][keep], 2)
+    top = _envelope(tops.astype(float), lower=False)
+    base = _envelope(bases.astype(float), lower=True)
     rows = np.arange(raw.shape[0])[:, None]
-    return (
-        (rows >= np.polyval(fit_top, cols)[None, :])
-        & (rows <= np.polyval(fit_base, cols)[None, :])
-        & good[None, :]
-    )
+    band = (rows >= top[None, :]) & (rows <= base[None, :])
+    # The opening drops the desk's lit rim, which is as blue as the wall.
+    wall = band & _open(raw, 31)
+    return _fill_holes(_largest_part(wall))
+
+
+def _flood(mask: np.ndarray, seed: tuple[int, int]) -> np.ndarray:
+    """Pixels of ``mask`` connected to ``seed``."""
+    # A copy: an image made from a NumPy array ignores floodfill writes.
+    image = Image.fromarray((mask * 255).astype(np.uint8)).copy()
+    ImageDraw.floodfill(image, seed, 128)
+    return np.asarray(image) == 128
+
+
+def _largest_part(mask: np.ndarray) -> np.ndarray:
+    ys, xs = np.nonzero(mask)
+    # The wall's middle row at mid-width is wall in any photo of this set.
+    rows = ys[xs == mask.shape[1] // 2]
+    return _flood(mask, (mask.shape[1] // 2, int(np.median(rows))))
+
+
+def _fill_holes(mask: np.ndarray) -> np.ndarray:
+    """Close reflections inside the wall; what touches the border stays open."""
+    padded = np.pad(~mask, 1, constant_values=True)
+    outside = _flood(padded, (0, 0))[1:-1, 1:-1]
+    return ~outside
 
 
 def build_world(photo: Image.Image) -> tuple[Image.Image, tuple[int, int, int, int]]:

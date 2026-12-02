@@ -33,6 +33,16 @@
     "kind": "image",
     "sha256": "d212ebd0fe13baa20e8eb5fa6392ebf4eef3e8792b44d9e1b89b34203b936f83"
   },
+  "cameras": {
+    "studio_anchor_return": {
+      "crop": {
+        "x": 560,
+        "y": 200,
+        "width": 1360,
+        "height": 765
+      }
+    }
+  },
   "fallback_display_media": {
     "path": "fallback/neutral.webp",
     "kind": "image",

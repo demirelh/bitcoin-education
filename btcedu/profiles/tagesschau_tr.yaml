@@ -260,6 +260,9 @@ stage_config:
     # time; one web order waits several minutes, a dozen of them over an hour.
     batch_orders: true
     batch_max_seconds: 300
+    # The presenter's return after a report cuts to the side camera, like the
+    # tagesschau's second camera; needs a look with `side_look_id`.
+    side_templates: [studio_anchor_return]
     resolution: 1080p
     # A fixed frame, not `auto`: the presenter is composited into a studio of
     # known geometry, so the clip must not come back in the source's ratio.
@@ -305,9 +308,10 @@ stage_config:
     # placeholder is still active, and rejects duplicate IDs.
     looks:
       - name: look_01
-        # Template video "TEMPLATE Shirley Suit Front": filmed studio avatar, standing,
-        # Avatar III, transparent WebM. Side angle: bb920e4110ee42d996c870e5db754854.
+        # Template videos "TEMPLATE Shirley Suit Front/Side": filmed studio avatar,
+        # standing, Avatar III, transparent WebM.
         avatar_look_id: "85355ebbdb8f43dd9cbe97bc0697fbcc"
+        side_look_id: "bb920e4110ee42d996c870e5db754854"
         active: true
       - name: look_02
         avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"

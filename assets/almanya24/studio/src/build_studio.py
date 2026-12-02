@@ -184,6 +184,8 @@ def main() -> None:
         },
         "presenter": {"anchor_x": 1430, "anchor_y": 1080, "scale": 0.92},
         "shadow_layer": asset(files["shadow_layer"][0]),
+        # The return after a report cuts to the side camera, framed closer.
+        "cameras": {"studio_anchor_return": {"crop": _rect((560, 200, 1360, 765))}},
         "fallback_display_media": asset("fallback/neutral.webp"),
         "moves": {
             "studio_opening_wide": {

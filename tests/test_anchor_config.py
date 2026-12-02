@@ -289,3 +289,15 @@ class TestStudioAndRights:
 
         assert rights.permitted_channels == ("youtube", "almanya24")
         assert rights.permitted_territories == ("DE",)
+
+
+def test_the_tagesschau_look_has_a_side_camera_for_the_return():
+    from btcedu.config import Settings
+    from btcedu.core.anchor_config import load_profile_anchor_config, parse_looks
+
+    raw = load_profile_anchor_config("tagesschau_tr", Settings())
+
+    looks = parse_looks(raw.get("looks"))
+    active = [look for look in looks if look.active]
+    assert active[0].side_look_id == "bb920e4110ee42d996c870e5db754854"
+    assert raw.get("side_templates") == ["studio_anchor_return"]

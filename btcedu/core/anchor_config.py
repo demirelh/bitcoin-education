@@ -46,6 +46,8 @@ class PresenterLook:
     name: str
     avatar_look_id: str
     active: bool = False
+    #: The same outfit filmed from the second (side) camera, as its own template.
+    side_look_id: str = ""
 
     @property
     def is_placeholder(self) -> bool:
@@ -125,6 +127,8 @@ class AnchorConfig:
     batch_orders: bool = False
     #: Longest single order; a longer bulletin is split into several.
     batch_max_seconds: float = 300.0
+    #: Scene templates shot from the side camera when the look has one.
+    side_templates: tuple[str, ...] = ()
 
     @property
     def active_looks(self) -> tuple[PresenterLook, ...]:
@@ -179,6 +183,7 @@ def parse_looks(raw) -> tuple[PresenterLook, ...]:
                 name=name,
                 avatar_look_id=look_id,
                 active=_as_bool(entry.get("active"), default=False),
+                side_look_id=str(entry.get("side_look_id") or "").strip(),
             )
         )
 
@@ -444,4 +449,5 @@ def _resolve_heygen(profile_config: dict, settings: Settings, max_cost_usd: floa
         batch_max_seconds=_bounded_float(
             profile_config.get("batch_max_seconds", 300.0), "batch_max_seconds", 30.0, 1800.0
         ),
+        side_templates=tuple(str(t) for t in (profile_config.get("side_templates") or [])),
     )

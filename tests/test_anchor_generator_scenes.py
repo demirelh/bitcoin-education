@@ -810,13 +810,18 @@ class TestBatchOrders:
                 self._sine(outputs_dir / "tts" / "parts" / part["file"], part["duration_seconds"])
         return outputs_dir
 
-    def _run_batched(self, session, settings, service, max_seconds=300.0):
+    def _run_batched(self, session, settings, service, max_seconds=300.0, **overrides):
         from btcedu.core import anchor_generator
 
         original = anchor_generator._resolve_anchor_config
 
         def batched(episode, s):
-            return replace(original(episode, s), batch_orders=True, batch_max_seconds=max_seconds)
+            return replace(
+                original(episode, s),
+                batch_orders=True,
+                batch_max_seconds=max_seconds,
+                **overrides,
+            )
 
         with patch.object(anchor_generator, "_resolve_anchor_config", side_effect=batched):
             return _run(session, settings, service)
@@ -839,6 +844,52 @@ class TestBatchOrders:
             first["clip_duration_seconds"] + 1.0, abs=0.01
         )
         assert len(episode_jobs(session, EPISODE_ID)) == 1
+
+    def test_the_return_after_a_report_is_ordered_from_the_side_camera(
+        self, session, settings, episode
+    ):
+        from btcedu.core.anchor_config import PresenterLook
+        from btcedu.core.scene_planner import TEMPLATE_ANCHOR_RETURN
+
+        side_id = "side_template_look_02"
+        scenes = _default_scenes()
+        scenes[2] = _scene(
+            "sc_003", "ch_02", 3, ROLE_ANCHOR, [0], template=TEMPLATE_ANCHOR_RETURN
+        )
+        self._episode(settings, scenes)
+        service = FakeAnchorService(Path(settings.outputs_dir), LOOK_ID)
+        look = PresenterLook("look_02", LOOK_ID, active=True, side_look_id=side_id)
+
+        self._run_batched(
+            session,
+            settings,
+            service,
+            looks=(look,),
+            side_templates=(TEMPLATE_ANCHOR_RETURN,),
+        )
+
+        assert service.submissions == ["batch_00", "batch_side_00"]
+        scenes_by_id = {e["scene_id"]: e for e in _manifest(settings)["scenes"]}
+        assert scenes_by_id["sc_001"]["camera_angle"] == "front"
+        assert scenes_by_id["sc_003"]["camera_angle"] == "side"
+        # One outfit: the renderer's look check sees the episode's look on both.
+        assert {e["avatar_look_id"] for e in scenes_by_id.values()} == {LOOK_ID}
+        jobs = episode_jobs(session, EPISODE_ID)
+        assert sorted(job.avatar_look_id for job in jobs) == sorted([LOOK_ID, side_id])
+
+    def test_without_a_side_template_everything_stays_front(self, session, settings, episode):
+        from btcedu.core.scene_planner import TEMPLATE_ANCHOR_RETURN
+
+        scenes = _default_scenes()
+        scenes[2] = _scene(
+            "sc_003", "ch_02", 3, ROLE_ANCHOR, [0], template=TEMPLATE_ANCHOR_RETURN
+        )
+        self._episode(settings, scenes)
+        service = FakeAnchorService(Path(settings.outputs_dir), LOOK_ID)
+
+        self._run_batched(session, settings, service, side_templates=(TEMPLATE_ANCHOR_RETURN,))
+
+        assert service.submissions == ["batch_00"]
 
     def test_a_rerun_buys_nothing(self, session, settings, episode):
         self._episode(settings, _default_scenes())

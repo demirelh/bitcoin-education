@@ -32,6 +32,10 @@ from btcedu.services.errors import ErrorCategory, PipelineError
 logger = logging.getLogger(__name__)
 
 
+CAMERA_FRONT = "front"
+CAMERA_SIDE = "side"
+
+
 def _utcnow() -> datetime:
     return datetime.now(UTC)
 
@@ -89,6 +93,8 @@ class SceneAnchorEntry:
     #: orders); a duration of 0 means the scene owns the whole file.
     clip_offset_seconds: float = 0.0
     clip_duration_seconds: float = 0.0
+    #: "front" or "side": which template of the look filmed this scene.
+    camera_angle: str = CAMERA_FRONT
 
 
 @dataclass
@@ -738,6 +744,7 @@ def _batch_units(
     outputs_dir: Path,
     anchor_dir: Path,
     max_seconds: float,
+    prefix: str = "batch",
 ) -> tuple[list[_AnchorUnit], dict[str, list[_BatchSlot]]]:
     """Join the presenter's scenes into as few orders as the length limit allows.
 
@@ -785,7 +792,7 @@ def _batch_units(
     batch_units: list[_AnchorUnit] = []
     slots: dict[str, list[_BatchSlot]] = {}
     for index, group in enumerate(groups):
-        clip_id = f"batch_{index:02d}"
+        clip_id = f"{prefix}_{index:02d}"
         joined = batch_dir / f"{clip_id}.wav"
         join_audio(
             [str(piece[1]) for piece in group], str(joined), [BATCH_GAP_SECONDS] * (len(group) - 1)
@@ -916,15 +923,41 @@ def _generate_anchors_from_plan(
 
     _refuse_unless_permitted(episode_id, settings, config)
     _refuse_if_overridden(session, episode_id)
-    if not settings.dry_run:
-        units = _with_lead_in(units, config, outputs_dir, anchor_dir)
-    batch_slots: dict[str, list[_BatchSlot]] = {}
-    if config.batch_orders and not settings.dry_run:
-        units, batch_slots = _batch_units(
-            units, tts_manifest, outputs_dir, anchor_dir, config.batch_max_seconds
-        )
 
     look_id = _resolve_look(session, episode_id, config, plan, settings.outputs_dir)
+    side_look_id = next(
+        (look.side_look_id for look in config.looks if look.avatar_look_id == look_id), ""
+    )
+    if not settings.dry_run:
+        units = _with_lead_in(units, config, outputs_dir, anchor_dir)
+    camera_of = {
+        unit.clip_id: (
+            CAMERA_SIDE
+            if side_look_id and unit.template_id in config.side_templates
+            else CAMERA_FRONT
+        )
+        for unit in units
+    }
+    batch_slots: dict[str, list[_BatchSlot]] = {}
+    if config.batch_orders and not settings.dry_run:
+        batched: list[_AnchorUnit] = []
+        for camera in (CAMERA_FRONT, CAMERA_SIDE):
+            group = [unit for unit in units if camera_of[unit.clip_id] == camera]
+            if not group:
+                continue
+            group_units, group_slots = _batch_units(
+                group,
+                tts_manifest,
+                outputs_dir,
+                anchor_dir,
+                config.batch_max_seconds,
+                prefix="batch" if camera == CAMERA_FRONT else "batch_side",
+            )
+            batched += group_units
+            batch_slots.update(group_slots)
+            camera_of.update({unit.clip_id: camera for unit in group_units})
+        units = batched
+    template_of = {CAMERA_FRONT: look_id, CAMERA_SIDE: side_look_id}
     # A confirmed regeneration is the only thing that makes an already paid
     # scene different work; it changes the content hash rather than sneaking
     # a second job past the ledger's uniqueness rule.
@@ -938,14 +971,20 @@ def _generate_anchors_from_plan(
         return sum(revisions.get(member, 0) for s in slots for member in s.member_clip_ids)
 
     anchor_dir.mkdir(parents=True, exist_ok=True)
-    service = _create_anchor_service(config, settings, anchor_dir, avatar_id=look_id)
+    # One service per camera: a web order clones exactly one template.
+    services = {
+        camera: _create_anchor_service(config, settings, anchor_dir, avatar_id=template_of[camera])
+        for camera in (CAMERA_FRONT, CAMERA_SIDE)
+        if any(camera_of[unit.clip_id] == camera for unit in units)
+    }
+    service = services.get(CAMERA_FRONT) or next(iter(services.values()))
 
     hashes = {
         unit.clip_id: compute_job_hash(
             scene_id=unit.clip_id,
             text_hash=unit.text_hash,
             audio_hash=unit.audio_hash,
-            avatar_look_id=look_id,
+            avatar_look_id=template_of[camera_of[unit.clip_id]],
             provider=config.provider,
             engine=config.engine,
             output_format=config.output_format,
@@ -1033,19 +1072,6 @@ def _generate_anchors_from_plan(
         )
 
         by_scene = {unit.clip_id: unit for unit in units}
-        scene_requests = [
-            SceneRequest(
-                scene_id=unit.clip_id,
-                chapter_id=unit.chapter_id,
-                content_hash=hashes[unit.clip_id],
-                audio_path=unit.audio_abs_path,
-                audio_hash=unit.audio_hash,
-                expected_duration_seconds=unit.expected_duration_seconds,
-                estimated_cost_usd=service.estimate_cost(unit.expected_duration_seconds),
-                title=unit.chapter_id,
-            )
-            for unit in units
-        ]
 
         # Two different budget questions. While planning, each new reservation
         # is checked against the running total it will add to. While
@@ -1079,43 +1105,62 @@ def _generate_anchors_from_plan(
                 provider=config.provider,
             )
 
-        try:
-            work_plan = plan_scene_work(
+        camera_results = []
+        for camera, camera_service in services.items():
+            scene_requests = [
+                SceneRequest(
+                    scene_id=unit.clip_id,
+                    chapter_id=unit.chapter_id,
+                    content_hash=hashes[unit.clip_id],
+                    audio_path=unit.audio_abs_path,
+                    audio_hash=unit.audio_hash,
+                    expected_duration_seconds=unit.expected_duration_seconds,
+                    estimated_cost_usd=camera_service.estimate_cost(
+                        unit.expected_duration_seconds
+                    ),
+                    title=unit.chapter_id,
+                )
+                for unit in units
+                if camera_of[unit.clip_id] == camera
+            ]
+            try:
+                work_plan = plan_scene_work(
+                    session,
+                    episode_id=episode_id,
+                    requests=scene_requests,
+                    provider=config.provider,
+                    engine=config.engine,
+                    look_id=template_of[camera],
+                    output_format=config.output_format,
+                    outputs_dir=outputs_dir,
+                    budget_check=plan_budget_check,
+                )
+            except SceneReconciliationRequired as exc:
+                raise AnchorReconciliationRequired(str(exc)) from exc
+
+            coordinator = AvatarCoordinator(
                 session,
                 episode_id=episode_id,
-                requests=scene_requests,
                 provider=config.provider,
                 engine=config.engine,
-                look_id=look_id,
+                look_id=template_of[camera],
                 output_format=config.output_format,
+                service=camera_service,
                 outputs_dir=outputs_dir,
-                budget_check=plan_budget_check,
+                anchor_dir=anchor_dir,
+                max_concurrent_jobs=config.max_concurrent_jobs,
+                poll_interval_seconds=config.poll_interval_seconds,
+                poll_timeout_seconds=config.poll_timeout_seconds,
+                expectation=ClipExpectation(
+                    output_format=config.output_format,
+                    # A composited studio needs the alpha channel; an opaque clip
+                    # would be pasted over the set as a rectangle.
+                    require_alpha=config.studio_mode == "composite",
+                ),
+                budget_check=dispatch_budget_check,
             )
-        except SceneReconciliationRequired as exc:
-            raise AnchorReconciliationRequired(str(exc)) from exc
-
-        coordinator = AvatarCoordinator(
-            session,
-            episode_id=episode_id,
-            provider=config.provider,
-            engine=config.engine,
-            look_id=look_id,
-            output_format=config.output_format,
-            service=service,
-            outputs_dir=outputs_dir,
-            anchor_dir=anchor_dir,
-            max_concurrent_jobs=config.max_concurrent_jobs,
-            poll_interval_seconds=config.poll_interval_seconds,
-            poll_timeout_seconds=config.poll_timeout_seconds,
-            expectation=ClipExpectation(
-                output_format=config.output_format,
-                # A composited studio needs the alpha channel; an opaque clip
-                # would be pasted over the set as a rectangle.
-                require_alpha=config.studio_mode == "composite",
-            ),
-            budget_check=dispatch_budget_check,
-        )
-        run_result = coordinator.run(work_plan)
+            camera_results.append(coordinator.run(work_plan))
+        run_result = _merge_runs(camera_results)
 
         entries: list[SceneAnchorEntry] = []
         total_duration = run_result.total_duration_seconds
@@ -1154,6 +1199,7 @@ def _generate_anchors_from_plan(
                         file_sha256=outcome.file_sha256,
                         clip_offset_seconds=slot.offset_seconds,
                         clip_duration_seconds=slot.duration_seconds,
+                        camera_angle=camera_of[unit.clip_id],
                     )
                     for slot in slots
                 )
@@ -1180,6 +1226,7 @@ def _generate_anchors_from_plan(
                         output_format=outcome.output_format,
                         mime_type=outcome.mime_type,
                         file_sha256=outcome.file_sha256,
+                        camera_angle=camera_of[unit.clip_id],
                     )
                 )
             if outcome.action == "reuse":
@@ -1240,6 +1287,25 @@ def _generate_anchors_from_plan(
         session.commit()
         logger.error("Anchor generation failed for %s: %s", episode.episode_id, exc)
         raise
+
+
+def _merge_runs(results: list):
+    """One result for the front and side camera runs of an episode."""
+    from btcedu.core.avatar_coordinator import CoordinatorResult
+
+    merged = CoordinatorResult()
+    for result in results:
+        merged.outcomes += result.outcomes
+        merged.failures += result.failures
+        merged.deferred += result.deferred
+        merged.breaker_blocked += result.breaker_blocked
+        merged.submitted += result.submitted
+        merged.reused += result.reused
+        merged.resumed += result.resumed
+        merged.total_cost_usd += result.total_cost_usd
+        merged.total_duration_seconds += result.total_duration_seconds
+        merged.interrupted = merged.interrupted or result.interrupted
+    return merged
 
 
 def _require_complete_run(run_result, episode_id: str) -> None:

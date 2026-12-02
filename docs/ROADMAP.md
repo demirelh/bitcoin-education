@@ -174,10 +174,10 @@ schneidet der Pi aus diesem einen Bild – ein anderer Avatar ist damit nur eine
 Entscheidungen 01.12.: Annie bleibt vorerst (später leicht tauschbar), Stimme vorerst egal,
 mehrere Kameras (lebendiger).
 
-- [ ] **Agent:** Studio-Hintergrund im ALMANYA24-Design entwerfen (Platte + Bildwand, Marken-
+- [x] **Agent:** Studio-Hintergrund im ALMANYA24-Design entwerfen (Platte + Bildwand, Marken-
   farben, selbst gerendert) → **Du:** freigeben – *01.12.: Wunsch „wie tagesschau“ umgesetzt
   (durchgehende LED-Wand, Themenbild rahmenlos mit Schlagzeile, Nah-Kamera ohne Wandbild);
-  Freigabe offen*
+  02.12.: LED-Wand-Studio mit Eröffnungsfahrt freigegeben („perfekt“)*
 - [ ] **Agent:** Wandgrafik pro Szene erzeugen (Themenbild + Schlagzeile als ein Bild)
 - [x] **Agent:** Compositor im `opaque_mp4`-Modus: HeyGen-Clip unten, Bildwand darüber
 - [x] **Agent:** Kameras als Ausschnitt je Szenenvorlage (total/halbnah/nah) mit langsamer Fahrt

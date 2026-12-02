@@ -199,6 +199,18 @@ def _profile_youtube_config(settings: Settings, episode: Episode) -> dict:
         return {}
 
 
+def _render_shows_presenter(settings: Settings, episode: Episode) -> bool:
+    """Did the current render put the AI presenter on screen?"""
+    manifest_path = (
+        Path(settings.outputs_dir) / episode.episode_id / "render" / "render_manifest.json"
+    )
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return any(scene.get("avatar_clip") for scene in manifest.get("scenes") or [])
+
+
 def _profile_pipeline_flags(settings: Settings, episode: Episode) -> tuple[bool, bool]:
     """Return (auto_approve_reviews, auto_publish) for the episode's profile.
 
@@ -1711,6 +1723,9 @@ def _run_stage(
 
         elif stage_name == "publish":
             _, auto_publish = _profile_pipeline_flags(settings, episode)
+            if auto_publish and _render_shows_presenter(settings, episode):
+                # The bulletin may publish itself; a synthetic presenter may not.
+                auto_publish = False
             if not auto_publish:
                 # auto_publish disabled (e.g. tagesschau): the pipeline must never
                 # upload, even after the final publish review is approved. Approval

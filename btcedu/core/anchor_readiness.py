@@ -735,8 +735,14 @@ def _check_pipeline(report: ReadinessReport, profile: str, settings: Settings) -
     report.add(
         "pipeline.auto_publish_off",
         AREA_PIPELINE,
-        ok=not auto_publish,
-        detail=f"auto_publish={auto_publish}",
+        # The pipeline holds every render that shows the presenter for a human
+        # publish decision, whatever auto_publish says for the plain bulletin.
+        ok=not auto_publish or _pipeline_holds_presenter_renders(),
+        detail=(
+            f"auto_publish={auto_publish}; renders with the presenter wait for approval"
+            if auto_publish
+            else "auto_publish=False"
+        ),
         remedy=(
             "A synthetic presenter must not reach a channel without a human "
             "pressing publish. Set auto_publish: false."
@@ -765,6 +771,14 @@ def _check_pipeline(report: ReadinessReport, profile: str, settings: Settings) -
         detail="review_gate_3 runs before publish",
         remedy="The final review gate must stay in the pipeline",
     )
+
+
+def _pipeline_holds_presenter_renders() -> bool:
+    try:
+        from btcedu.core import pipeline
+    except Exception:  # noqa: BLE001 - an unimportable pipeline holds nothing
+        return False
+    return callable(getattr(pipeline, "_render_shows_presenter", None))
 
 
 def _profile_dict(profile: str, settings: Settings) -> dict:

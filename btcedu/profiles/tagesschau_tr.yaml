@@ -305,9 +305,9 @@ stage_config:
     # checked by a person. Turning this off is a deliberate decision, not a
     # side effect of running the rest of the pipeline hands-free.
     review_required: true
-    # PLACEHOLDERS. Phase 1 produces the real looks; paste each HeyGen look ID
-    # here and set active: true. `anchor-readiness` refuses to activate while a
-    # placeholder is still active, and rejects duplicate IDs.
+    # One outfit for now: Shirley (front and side templates). Further looks are
+    # added here with their template IDs and `active: true`; rotation then
+    # spends the least recently used one first.
     looks:
       - name: look_01
         # Template videos "TEMPLATE Shirley Suit Front/Side": filmed studio avatar,
@@ -315,33 +315,6 @@ stage_config:
         avatar_look_id: "85355ebbdb8f43dd9cbe97bc0697fbcc"
         side_look_id: "bb920e4110ee42d996c870e5db754854"
         active: true
-      - name: look_02
-        avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"
-        active: false
-      - name: look_03
-        avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"
-        active: false
-      - name: look_04
-        avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"
-        active: false
-      - name: look_05
-        avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"
-        active: false
-      - name: look_06
-        avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"
-        active: false
-      - name: look_07
-        avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"
-        active: false
-      - name: look_08
-        avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"
-        active: false
-      - name: look_09
-        avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"
-        active: false
-      - name: look_10
-        avatar_look_id: "REPLACE_WITH_HEYGEN_LOOK_ID"
-        active: false
     studio:
       # Versioned studio plate, display zone geometry and foreground layers.
       # Phase 1 fills the directory; the manifest schema is already fixed so

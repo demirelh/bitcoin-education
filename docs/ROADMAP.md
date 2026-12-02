@@ -206,6 +206,10 @@ mehrere Kameras (lebendiger).
 - [x] **Agent:** `anchor-readiness --online` auf HeyGen v3 umstellen – *02.12.: v3-Endpunkte; bei Web-Bestellung werden die Vorlagenvideos (Front, Seite) geprüft statt Looks; echter Lauf: Schlüssel gültig, beide Vorlagen fertig*
 - [ ] **Du:** Rechte-Datei außerhalb des Repos anlegen, KI-Hinweistext freigeben
   (Vorschlag: „Sunucu yapay zekâ ile oluşturulmuştur“)
+- [x] **Agent:** Pilot vorbereiten – *02.12.: Platzhalter-Looks entfernt (nur Shirley);
+  Folgen mit Moderatorin im Bild werden nie automatisch veröffentlicht, sondern warten auf
+  die Publish-Freigabe (normale Sendung weiter automatisch); Bereitschaft: 34 pass, 2 blockiert
+  (Rechte-Datei, Studio-Manifest)*
 - [ ] **Agent:** 3 Folgen mit Avatar `unlisted`, Vergleich der Zuschauerbindung mit/ohne Avatar
 
 ### M4 – Pünktlichkeit und Kosten
@@ -323,11 +327,15 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    an einem Overlay vor „Weiter“ gescheitert, PublishJob `uploading`). Fix ist in einer
    anderen Sitzung in Arbeit (uncommittete Änderungen am Studio-Uploader); danach Entwurf
    fertigstellen oder löschen und neu hochladen.
-7. **Du/Agent:** Avatar-Pilot (M3) freischalten – `anchor-readiness --online` blockiert noch an:
-   Rechte-Datei fehlt (Du: anlegen inkl. KI-Hinweistext, Vorschlag „Sunucu yapay zekâ ile
-   oluşturulmuştur“), Studio-Kandidat noch nicht aktiv (`manifest.candidate.json` →
-   `manifest.json`), Platzhalter-Looks 2–10 (deaktivieren oder füllen), `auto_publish: true`
-   (für die Pilotfolgen ausschalten, `unlisted` prüfen).
+7. **Du/Agent:** Avatar-Pilot (M3) freischalten. Einzige offene Vorbedingung ist die
+   Rechte-Datei (Du: außerhalb des Repos anlegen inkl. KI-Hinweistext, Vorschlag „Sunucu yapay
+   zekâ ile oluşturulmuştur“). Danach, in dieser Reihenfolge:
+   1. `anchor.rights.record_file` im Profil auf die Datei setzen.
+   2. `assets/almanya24/studio/manifest.candidate.json` → `manifest.json` (ändert den
+      Render-Fingerabdruck; erst nach Veröffentlichung der laufenden Folgen).
+   3. `btcedu anchor-readiness --profile tagesschau_tr --online` muss READY melden.
+   4. `ANCHOR_ENABLED=true` in `.env`; Folgen mit Moderatorin warten auf die Publish-Freigabe
+      und gehen `unlisted` hoch.
 8. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
    (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook mit
    QA-Freigabe einrichten.
@@ -345,6 +353,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-02 | Pilot vorbereitet: Platzhalter-Looks 2–10 entfernt; `publish` lädt eine Folge, deren Render die Moderatorin zeigt (`avatar_clip` in `render_manifest.json`), trotz `auto_publish` nicht selbst hoch, sondern fordert die Publish-Freigabe an; Bereitschaftsprüfung erkennt das (echter Lauf: 34 pass, 2 warning, 2 blocked – Rechte-Datei, Studio-Manifest) |
 | 2026-12-02 | Bereitschaftsprüfung: Online-Teil auf HeyGen v3, bei Web-Bestellung Prüfung der Vorlagenvideos (echter Lauf: Front und Seite fertig); Stock-Avatar ohne Personen-Einwilligung, KI-Hinweis bleibt Pflicht; Profil `avatar_type: studio_avatar`. Offene Pilot-Blocker: Rechte-Datei, Studio aktivieren, Platzhalter-Looks, auto_publish. 1209 Tests grün. |
 | 2026-12-02 | KI-Hinweis im Bild: `anchorgen` schreibt Pflicht und Text aus der Rechte-Datei ins Anker-Manifest, jede Moderationsszene trägt ihn oben links (Roboto Condensed 28 px, unter der Themenleiste); fehlt der Text trotz Pflicht, verweigert der Render. Wandschlagzeile und Zoom-Übergang nach Abgleich mit der Sendung vom 01.12. gestrichen (tagesschau: Bild ohne Text, harter Schnitt). Veralteter Publisher-Test an `publish_target: production` angepasst. 1199 Tests grün. |
 | 2026-12-02 | Zweite Kamera: die Rückkehr der Moderatorin nach einem Bericht kommt aus der Seitenvorlage (eigener HeyGen-Auftrag, eigener Ledger-Eintrag mit der Seiten-ID, Szenen behalten den Look der Folge) und ist im Studio näher gefasst (Ausschnitt 1360×765). Ohne `side_look_id` bleibt alles frontal. 1111 Tests grün. |

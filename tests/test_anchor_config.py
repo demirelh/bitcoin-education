@@ -72,8 +72,7 @@ class TestAlmanya24Profile:
     def test_only_the_template_look_is_active(self, settings):
         config = resolve_anchor_config("tagesschau_tr", settings)
 
-        assert len(config.looks) == 10
-        # look_01 is the AI Studio template video; the other nine stay placeholders.
+        assert len(config.looks) == 1
         assert [look.avatar_look_id for look in config.active_looks] == [
             "85355ebbdb8f43dd9cbe97bc0697fbcc"
         ]

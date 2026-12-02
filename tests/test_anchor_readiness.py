@@ -225,6 +225,29 @@ class TestAFullyReadyConfiguration:
 
 
 class TestConfigurationFaults:
+    def test_auto_publish_passes_because_presenter_renders_are_held(self, world, monkeypatch):
+        monkeypatch.setattr(
+            "btcedu.core.anchor_readiness._profile_dict",
+            lambda profile, settings: {"auto_publish": True, "youtube": {}},
+        )
+
+        report = _run(world)
+
+        assert _status(report, "pipeline.auto_publish_off") == STATUS_PASS
+
+    def test_auto_publish_blocks_without_the_presenter_hold(self, world, monkeypatch):
+        monkeypatch.setattr(
+            "btcedu.core.anchor_readiness._profile_dict",
+            lambda profile, settings: {"auto_publish": True, "youtube": {}},
+        )
+        monkeypatch.setattr(
+            "btcedu.core.anchor_readiness._pipeline_holds_presenter_renders", lambda: False
+        )
+
+        report = _run(world)
+
+        assert _status(report, "pipeline.auto_publish_off") == STATUS_BLOCKED
+
     def test_a_placeholder_look_blocks(self, world):
         world["state"]["anchor"]["looks"] = [
             {"name": "look_01", "avatar_look_id": "REPLACE_WITH_HEYGEN_LOOK_ID", "active": False},
@@ -624,7 +647,7 @@ class TestOfflineMode:
 
 
 class TestTheRealProfileToday:
-    """Phase 1 has not happened, so the honest answer is 'blocked'."""
+    """Until the pilot is switched on, the honest answer is 'blocked'."""
 
     def test_the_shipped_profile_is_blocked_with_actionable_reasons(self, tmp_path):
         settings = _settings(tmp_path, anchor_enabled=False)
@@ -633,8 +656,9 @@ class TestTheRealProfileToday:
 
         assert report.exit_code == EXIT_BLOCKED
         blocked = {r.check_id for r in report.blocked}
-        assert "config.no_placeholder_looks" in blocked
+        assert "config.no_placeholder_looks" not in blocked
         assert "studio.manifest_present" in blocked
+        assert "rights.record_configured" in blocked
         for result in report.blocked:
             assert result.remedy, f"{result.check_id} blocks without telling anyone what to do"
 

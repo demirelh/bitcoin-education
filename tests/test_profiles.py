@@ -223,9 +223,7 @@ class TestProfileRegistry:
         assert anchor["studio_mode"] == "composite"
         assert anchor["cost_per_second_usd"] == 0.0033
         assert anchor["max_cost_usd"] == 7.0
-        # The first outfit is the AI Studio template video; the rest are placeholders.
-        assert len(anchor["looks"]) == 10
-        assert [look["active"] for look in anchor["looks"]] == [True] + [False] * 9
+        assert [look["active"] for look in anchor["looks"]] == [True]
         render = news.stage_config["render"]
         assert render["intro_show_name"] == "ALMANYA24"
         assert render["intro_slogan"] == "Almanya'nın nabzı burada atıyor."

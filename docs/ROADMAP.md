@@ -178,7 +178,9 @@ mehrere Kameras (lebendiger).
   farben, selbst gerendert) → **Du:** freigeben – *01.12.: Wunsch „wie tagesschau“ umgesetzt
   (durchgehende LED-Wand, Themenbild rahmenlos mit Schlagzeile, Nah-Kamera ohne Wandbild);
   02.12.: LED-Wand-Studio mit Eröffnungsfahrt freigegeben („perfekt“)*
-- [ ] **Agent:** Wandgrafik pro Szene erzeugen (Themenbild + Schlagzeile als ein Bild)
+- [x] **Agent:** Wandgrafik pro Szene erzeugen (Themenbild + Schlagzeile als ein Bild) –
+  *entfällt (02.12.): die tagesschau zeigt im Moderationsbild nur das Themenbild ohne Text,
+  Schlagzeilen nur auf eigenen Vollbildgrafiken; unser Studio macht es ebenso*
 - [x] **Agent:** Compositor im `opaque_mp4`-Modus: HeyGen-Clip unten, Bildwand darüber
 - [x] **Agent:** Kameras als Ausschnitt je Szenenvorlage (total/halbnah/nah) mit langsamer Fahrt
   (Manifest-Feld `cameras`: `crop` + `push`)
@@ -197,10 +199,13 @@ mehrere Kameras (lebendiger).
 - [x] **Agent:** ein HeyGen-Auftrag pro Sendung (Moderationsteile zu einer Tonspur, danach
   schneiden) statt 14 Einzelaufträge (≈ 1 h → ≈ 8 min) – Profil `anchor.batch_orders`,
   Grenze `batch_max_seconds: 300`; Szenen spielen ihr Zeitfenster im gemeinsamen Clip
-- [ ] **Agent:** Übergang Studio → Vollbild als Zoom in die Bildwand, Intro-/Outro-Sting,
-  KI-Hinweis im Bild
+- [x] **Agent:** Übergang Studio → Vollbild als Zoom in die Bildwand, Intro-/Outro-Sting,
+  KI-Hinweis im Bild – *02.12.: harter Schnitt wie bei der tagesschau (kein Zoom), Intro/Outro
+  bestehen; KI-Hinweis oben links in jeder Moderationsszene aus `ai_disclosure_text` der
+  Rechte-Datei, Render verweigert ohne Text (fail-closed)*
 - [ ] **Agent:** `anchor-readiness --online` auf HeyGen v3 umstellen
 - [ ] **Du:** Rechte-Datei außerhalb des Repos anlegen, KI-Hinweistext freigeben
+  (Vorschlag: „Sunucu yapay zekâ ile oluşturulmuştur“)
 - [ ] **Agent:** 3 Folgen mit Avatar `unlisted`, Vergleich der Zuschauerbindung mit/ohne Avatar
 
 ### M4 – Pünktlichkeit und Kosten
@@ -336,6 +341,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-02 | KI-Hinweis im Bild: `anchorgen` schreibt Pflicht und Text aus der Rechte-Datei ins Anker-Manifest, jede Moderationsszene trägt ihn oben links (Roboto Condensed 28 px, unter der Themenleiste); fehlt der Text trotz Pflicht, verweigert der Render. Wandschlagzeile und Zoom-Übergang nach Abgleich mit der Sendung vom 01.12. gestrichen (tagesschau: Bild ohne Text, harter Schnitt). Veralteter Publisher-Test an `publish_target: production` angepasst. 1199 Tests grün. |
 | 2026-12-02 | Zweite Kamera: die Rückkehr der Moderatorin nach einem Bericht kommt aus der Seitenvorlage (eigener HeyGen-Auftrag, eigener Ledger-Eintrag mit der Seiten-ID, Szenen behalten den Look der Folge) und ist im Studio näher gefasst (Ausschnitt 1360×765). Ohne `side_look_id` bleibt alles frontal. 1111 Tests grün. |
 | 2026-12-02 | Ein HeyGen-Auftrag pro Sendung: alle Moderationsszenen als eine Tonspur (PCM, 1 s Abstand, Teile mit der TTS-Pause), ein Ledger-Eintrag, ein Budget-Check; jede Szene bekommt Start und Länge im gemeinsamen Clip, der Compositor liest nur dieses Fenster (kein Neukodieren). Behebt nebenbei, dass Szenen mit mehreren Tonteilen nur einen Clip zeigten. Mit echtem Shirley-Clip geprüft (Fenster bildgenau). 1108 Tests grün. |
 | 2026-12-02 | Sprechpause der Eröffnung: Manifest-Feld `moves.*.lead_in` (Kandidat 2,5 s); `anchorgen` setzt die Stille vor den HeyGen-Ton der Eröffnungsszene (Hash = Take + Pause, kein Doppelkauf), der Renderer vor den Kapitelton, Eröffnungsszene, Kapiteldauer, Zeitleiste und Untertitel rücken mit. 1049 Szenen-/Render-/Anker-/Studio-Tests grün. |

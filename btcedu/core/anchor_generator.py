@@ -1289,6 +1289,19 @@ def _generate_anchors_from_plan(
         raise
 
 
+def _ai_disclosure(config: AnchorConfig) -> dict:
+    """The approved on-screen AI notice from the release record, for the renderer."""
+    text = ""
+    if config.rights.record_file:
+        from btcedu.core.anchor_rights import load_rights_record
+
+        try:
+            text = load_rights_record(config.rights.record_file).ai_disclosure_text
+        except Exception as exc:  # noqa: BLE001 - reported as missing; the render refuses
+            logger.warning("AI disclosure text unreadable: %s", exc)
+    return {"required": bool(config.rights.ai_disclosure_required), "text": text}
+
+
 def _merge_runs(results: list):
     """One result for the front and side camera runs of an episode."""
     from btcedu.core.avatar_coordinator import CoordinatorResult
@@ -1501,6 +1514,7 @@ def _finish_scene_anchors(
         "excluded_scenes": excluded,
         "scenes": [asdict(entry) for entry in entries],
         "segments": [],
+        "ai_disclosure": _ai_disclosure(config),
     }
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     manifest_path.write_text(

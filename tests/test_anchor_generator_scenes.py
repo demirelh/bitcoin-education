@@ -945,3 +945,32 @@ class TestBatchOrders:
 
         with wave.open(str(joined), "rb") as handle:
             assert handle.getnframes() == round(1.75 * 44100)
+
+
+class TestAiDisclosureInTheManifest:
+    def test_the_release_records_text_reaches_the_renderer(self, monkeypatch):
+        from types import SimpleNamespace
+
+        from btcedu.core import anchor_rights
+        from btcedu.core.anchor_generator import _ai_disclosure
+
+        monkeypatch.setattr(
+            anchor_rights,
+            "load_rights_record",
+            lambda path: SimpleNamespace(ai_disclosure_text="Sunucu yapay zekâ ile"),
+        )
+        rights = SimpleNamespace(record_file="/elsewhere/release.json", ai_disclosure_required=True)
+
+        assert _ai_disclosure(SimpleNamespace(rights=rights)) == {
+            "required": True,
+            "text": "Sunucu yapay zekâ ile",
+        }
+
+    def test_without_a_release_record_the_text_is_empty(self):
+        from types import SimpleNamespace
+
+        from btcedu.core.anchor_generator import _ai_disclosure
+
+        rights = SimpleNamespace(record_file="", ai_disclosure_required=True)
+
+        assert _ai_disclosure(SimpleNamespace(rights=rights)) == {"required": True, "text": ""}

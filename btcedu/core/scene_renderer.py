@@ -159,6 +159,9 @@ class SceneRenderContext:
     #: ``avatar`` or ``voice_over_override``. Not a renderer preference: it is
     #: read from the operator's recorded decision and only ever reported.
     presentation_mode: str = PRESENTATION_AVATAR
+    #: ``{"required": bool, "text": str}`` from the anchor manifest: the AI
+    #: notice every presenter shot carries.
+    ai_disclosure: dict = field(default_factory=dict)
 
     def scenes_for(self, chapter_id: str) -> list[Scene]:
         selected = [s for s in self.scenes if s.chapter_id == chapter_id]
@@ -257,6 +260,7 @@ def load_scene_context(
         anchor_clips=clips,
         anchor_look_id=str(anchor_manifest.get("avatar_look_id") or ""),
         anchor_schema_version=str(anchor_manifest.get("schema_version") or ""),
+        ai_disclosure=dict(anchor_manifest.get("ai_disclosure") or {}),
         studio=studio,
         studio_hash=studio_hash,
         studio_problems=problems,
@@ -412,6 +416,17 @@ def chapter_lead_in(ctx: SceneRenderContext | None, chapter_id: str) -> float:
     return opening_lead_in(ctx.studio, scenes[0].template_id)
 
 
+def ai_notice_text(ctx: SceneRenderContext) -> str:
+    """The AI notice a presenter shot carries, or a fail-closed error."""
+    text = str(ctx.ai_disclosure.get("text") or "").strip()
+    if not text and ctx.ai_disclosure.get("required"):
+        raise SceneRenderError(
+            "The presenter is AI-generated and the profile requires an on-screen notice, "
+            "but the release record has no ai_disclosure_text"
+        )
+    return text
+
+
 def require_studio(ctx: SceneRenderContext) -> StudioManifest:
     if ctx.studio is None:
         raise SceneRenderError(
@@ -482,6 +497,11 @@ def scene_hash_inputs(ctx: SceneRenderContext | None) -> dict | None:
         "studio_content_hash": ctx.studio_hash,
         "studio_version": ctx.studio.studio_version if ctx.studio else "",
         "presentation_mode": ctx.presentation_mode,
+        **(
+            {"ai_disclosure_text": ctx.ai_disclosure.get("text")}
+            if ctx.ai_disclosure.get("text")
+            else {}
+        ),
         "clips": sorted(
             (
                 str(entry.get("scene_id")),
@@ -561,7 +581,11 @@ def render_scene_chapter(
     durations[-1] = round(durations[-1] + SCENE_TAIL_HEADROOM_SECONDS, 3)
 
     audio_hash = _file_digest(Path(audio_path))
+    notice = ""
+    if any(shows_presenter(ctx, scene) for scene in scenes):
+        notice = ai_notice_text(ctx)
     overlay_fingerprint = {
+        "ai_notice": notice,
         "count": len(overlays or []),
         "fade_in": round(float(fade_in_duration), 3),
         "fade_out": round(float(fade_out_duration), 3),
@@ -628,6 +652,8 @@ def render_scene_chapter(
         if not reused:
             silent_audio = scenes_dir / f"{chapter.chapter_id}_{scene.scene_id}.m4a"
             generate_silent_audio(str(silent_audio), duration=shot_duration)
+            if studio is not None and avatar_clip is not None and notice:
+                shot_overlays = [*shot_overlays, _ai_notice_overlay(notice, font, shot_duration)]
             if studio is not None:
                 used_perspective = _render_studio_shot(
                     ctx=ctx,
@@ -729,6 +755,23 @@ def render_scene_chapter(
     )
     _verify_chapter_output(output_path, duration, probe_media)
     return result, entries
+
+
+def _ai_notice_overlay(text: str, font: str, duration: float):
+    from btcedu.services.ffmpeg_service import OverlaySpec
+
+    return OverlaySpec(
+        text=text,
+        overlay_type="ai_notice",
+        fontsize=28,
+        fontcolor="white",
+        font=font,
+        position="top_left_label",
+        start=0.0,
+        end=round(duration, 3),
+        boxcolor="black@0.45",
+        boxborderw=8,
+    )
 
 
 def _relative(base_dir: Path, path: Path | None) -> str:

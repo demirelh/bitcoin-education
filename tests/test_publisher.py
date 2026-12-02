@@ -937,8 +937,8 @@ class TestGenerateMetadataSuggestion:
 
         data = generate_metadata_suggestion(db_session, news_episode.episode_id, settings)
         assert data["category_id"] == "25"
-        assert data["publish_target"] == "test"
-        assert data["privacy_status"] == "private"
+        assert data["publish_target"] == "production"
+        assert data["privacy_status"] == "unlisted"
         assert data["default_language"] == "tr"
 
     def test_does_not_overwrite_existing_without_force(

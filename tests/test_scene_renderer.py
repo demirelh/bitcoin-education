@@ -38,6 +38,7 @@ from btcedu.core.scene_renderer import (
     SCENE_RENDERER_VERSION,
     SceneRenderContext,
     SceneRenderError,
+    ai_notice_text,
     chapter_lead_in,
     is_studio_scene,
     load_scene_context,
@@ -1053,3 +1054,56 @@ class TestOpeningLeadIn:
 
         assert peak(0.0, LEAD_IN - 0.2) < -50
         assert peak(LEAD_IN + 0.1, 0.6) > -35
+
+
+class TestAiNotice:
+    """Every presenter shot says the presenter is AI-generated."""
+
+    def test_the_approved_text_is_used(self, world):
+        ctx = _context(world, [_scene("sc_001", order=1)])
+        ctx.ai_disclosure = {"required": True, "text": "Sunucu yapay zekâ ile oluşturulmuştur"}
+
+        assert ai_notice_text(ctx) == "Sunucu yapay zekâ ile oluşturulmuştur"
+
+    def test_a_required_notice_without_text_refuses_the_render(self, world, tmp_path):
+        scenes = [_scene("sc_001", order=1, indices=[0])]
+        ctx = _context(world, scenes, clips=[_clip_entry("sc_001")])
+        ctx.ai_disclosure = {"required": True, "text": ""}
+        out = tmp_path / "segments" / "ch_01.mp4"
+        out.parent.mkdir(parents=True, exist_ok=True)
+
+        with pytest.raises(SceneRenderError, match="ai_disclosure_text"):
+            render_scene_chapter(
+                ctx=ctx,
+                chapter=FakeChapter(),
+                scenes=scenes,
+                parts=_parts(),
+                audio_path=world["episode"] / "tts" / "ch_01.mp3",
+                output_path=out,
+                duration=CHAPTER_DURATION,
+                overlays=[],
+                fade_in_duration=0.0,
+                fade_out_duration=0.0,
+                settings=_settings(tmp_path),
+                font="DejaVuSans-Bold",
+                enhancement_kwargs=lambda kind, index: {},
+            )
+        assert not out.exists()
+
+    def test_the_text_is_part_of_the_render_fingerprint(self, world):
+        ctx = _context(world, [_scene("sc_001", order=1)])
+        before = scene_hash_inputs(ctx)
+        ctx.ai_disclosure = {"required": True, "text": "Sunucu yapay zekâ ile oluşturulmuştur"}
+
+        assert "ai_disclosure_text" not in before
+        assert scene_hash_inputs(ctx)["ai_disclosure_text"] == ctx.ai_disclosure["text"]
+
+    def test_the_notice_is_drawn_top_left_for_the_whole_shot(self):
+        from btcedu.core.scene_renderer import _ai_notice_overlay
+        from btcedu.services.ffmpeg_service import OVERLAY_POSITIONS, _build_drawtext_filter
+
+        spec = _ai_notice_overlay("KI", "DejaVuSans-Bold", 7.5)
+        drawn = _build_drawtext_filter(spec, "/f.ttf")
+
+        assert (spec.start, spec.end) == (0.0, 7.5)
+        assert OVERLAY_POSITIONS["top_left_label"] in drawn

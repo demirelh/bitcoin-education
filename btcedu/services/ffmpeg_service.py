@@ -83,6 +83,8 @@ OVERLAY_POSITIONS = {
     "lower_third_subtext": "x=(w-text_w)/2:y=h-th-78",
     "center": "x=(w-text_w)/2:y=(h-text_h)/2",
     "top_center": "x=(w-text_w)/2:y=60",
+    # Below the topic strip, which takes the top 44 px.
+    "top_left_label": "x=40:y=64",
 }
 
 

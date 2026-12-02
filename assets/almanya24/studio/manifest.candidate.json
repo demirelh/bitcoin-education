@@ -31,7 +31,7 @@
   "shadow_layer": {
     "path": "layers/set_medium.webp",
     "kind": "image",
-    "sha256": "faf396088365b5fc0c27d3652c953a51c82e062460e899157aa8a609235168c4"
+    "sha256": "d212ebd0fe13baa20e8eb5fa6392ebf4eef3e8792b44d9e1b89b34203b936f83"
   },
   "fallback_display_media": {
     "path": "fallback/neutral.webp",
@@ -43,7 +43,7 @@
       "world": {
         "path": "plate/world.webp",
         "kind": "image",
-        "sha256": "e364a54bc99816cd05632ad67f3c5e2fd5e6463c14b7a2d418ced0e85e21fa61"
+        "sha256": "d38cc743e216dfdff44106ce7e3b650c0d988ea505decf0c3e7f2990c53d7967"
       },
       "wall": {
         "x": 0,

@@ -91,22 +91,40 @@ def _fill_holes(mask: np.ndarray) -> np.ndarray:
     return ~outside
 
 
-def build_world(photo: Image.Image) -> tuple[Image.Image, tuple[int, int, int, int]]:
-    """The whole studio with the wall cut out, its seams kept as dark lines."""
-    rgb = np.asarray(photo).astype(np.float32)
-    wall = wall_mask(rgb)
+def _blur(values: np.ndarray, radius: float) -> np.ndarray:
+    image = Image.fromarray(np.clip(values * 255, 0, 255).astype(np.uint8))
+    return np.asarray(image.filter(ImageFilter.GaussianBlur(radius))).astype(np.float32) / 255
+
+
+def cut_wall(rgb: np.ndarray, wall: np.ndarray, scale: float, softness: float) -> Image.Image:
+    """The wall made transparent except its seams.
+
+    Edge pixels take the colour of what stands in front of the wall (desk,
+    floor), not the seam colour, which would draw a dark outline round it.
+    """
     lum = 0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]
-    surround = ImageFilter.GaussianBlur(22 * WORLD_SCALE)
-    local = np.asarray(Image.fromarray(lum.astype(np.uint8)).filter(surround)).astype(np.float32)
-    seam = np.clip((local - lum) / (local + 1e-3) * 4.0, 0, 1)
-    alpha = np.where(wall, np.clip(seam * SEAM_STRENGTH + 0.03, 0, 1), 1.0)
-    colour = np.where(wall[..., None], np.array(SEAM_COLOR, np.float32), rgb)
-    world = Image.fromarray(colour.clip(0, 255).astype(np.uint8)).convert("RGBA")
-    alpha_image = Image.fromarray((alpha * 255).astype(np.uint8))
-    world.putalpha(alpha_image.filter(ImageFilter.GaussianBlur(1.0)))
+    local = np.asarray(
+        Image.fromarray(lum.astype(np.uint8)).filter(ImageFilter.GaussianBlur(22 * scale))
+    ).astype(np.float32)
+    seam = np.clip((local - lum) / (local + 1e-3) * 4.0, 0, 1) * SEAM_STRENGTH + 0.03
+    front = ~wall
+    cover = _blur(front.astype(np.float32), softness)
+    weight = np.maximum(cover, 1e-3)[..., None]
+    front_rgb = np.stack(
+        [_blur(rgb[..., i] / 255 * front, softness) for i in range(3)], axis=-1
+    ) * 255 / weight
+    share = (cover / (cover + seam + 1e-3))[..., None]
+    in_wall = share * front_rgb + (1 - share) * np.array(SEAM_COLOR, np.float32)
+    colour = np.where(wall[..., None], in_wall, rgb)
+    alpha = np.where(wall, np.maximum(seam, cover), 1.0)
+    image = Image.fromarray(colour.clip(0, 255).astype(np.uint8)).convert("RGBA")
+    image.putalpha(Image.fromarray((np.clip(alpha, 0, 1) * 255).astype(np.uint8)))
+    return image
+
+
+def _box(wall: np.ndarray) -> tuple[int, int, int, int]:
     ys, xs = np.nonzero(wall)
-    box = (int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1))
-    return world, box
+    return int(xs.min()), int(ys.min()), int(xs.max() - xs.min() + 1), int(ys.max() - ys.min() + 1)
 
 
 def _crop(image: Image.Image, rect: tuple[int, int, int, int]) -> Image.Image:
@@ -126,14 +144,16 @@ def main() -> None:
     source = Image.open(STUDIO / "src" / "studio_photo.jpg").convert("RGB")
     size = (round(source.width * WORLD_SCALE), round(source.height * WORLD_SCALE))
     photo = source.resize(size, Image.Resampling.LANCZOS)
-    world, wall_box = build_world(photo)
+    wall = wall_mask(np.asarray(photo).astype(np.float32))
+    world = cut_wall(np.asarray(photo).astype(np.float32), wall, WORLD_SCALE, 1.2)
+    wall_box = _box(wall)
 
     plate = _crop(photo, MEDIUM).filter(ImageFilter.GaussianBlur(PLATE_BLUR))
-    cut = _crop(world, MEDIUM)
-    set_layer = Image.new("RGBA", cut.size, SEAM_COLOR + (255,))
-    opaque = cut.getchannel("A").point(lambda v: 255 if v > 250 else 0)
-    set_layer.paste(plate, mask=opaque)
-    set_layer.putalpha(cut.getchannel("A").filter(ImageFilter.GaussianBlur(1.5)))
+    x, y, w, h = MEDIUM
+    # As soft as the blurred plate, so the wall picture does not look pasted on.
+    set_layer = cut_wall(
+        np.asarray(plate).astype(np.float32), wall[y : y + h, x : x + w], 1.0, PLATE_BLUR
+    )
 
     files = {
         "world": ("plate/world.webp", world),

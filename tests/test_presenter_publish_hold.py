@@ -86,9 +86,7 @@ class TestPublishStage:
             patch("btcedu.core.publisher.publish_video", publish),
             patch("btcedu.core.publisher.request_publish_review", review),
             patch("btcedu.core.publisher._publish_artifact_paths", return_value=[]),
-            patch(
-                "btcedu.core.reviewer.has_approved_review_for_artifacts", return_value=False
-            ),
+            patch("btcedu.core.reviewer.has_approved_review_for_artifacts", return_value=False),
         ):
             result = _run_stage(db_session, episode, settings, "publish")
         return result, publish, review
@@ -110,3 +108,17 @@ class TestPublishStage:
         assert result.status == "success"
         publish.assert_called_once()
         review.assert_not_called()
+
+    def test_an_adjudication_hold_waits_for_a_person(self, db_session, episode, settings):
+        _write_manifest(settings, None)
+
+        with patch(
+            "btcedu.core.qa_reviewer.adjudication_publish_hold",
+            return_value="translation adjudication hold: wrong institution",
+        ):
+            result, publish, review = self._run(db_session, episode, settings)
+
+        assert result.status == "review_pending"
+        assert "wrong institution" in result.detail
+        publish.assert_not_called()
+        review.assert_called_once()

@@ -1388,3 +1388,189 @@ def test_web_qa_rerun_all_blocks_when_red(db_session, tmp_path):
         manager._do_qa_rerun_all(job, db_session, settings)
 
     assert job.result["proceeded"] is False
+
+
+# ---------------------------------------------------------------------------
+# An automatic 'hold' never publishes; the adjudicator sees the whole narration
+# ---------------------------------------------------------------------------
+
+
+def _adjudicated_gate(db_session, tmp_path, verdict, narration=None):
+    episode, settings = _make_episode(
+        db_session, tmp_path, [("s01", "Text.", "Metin.", True)], profile="tagesschau_tr"
+    )
+    if narration is not None:
+        (tmp_path / "outputs" / "ep-gate" / "script.adapted.tr.md").write_text(
+            narration, encoding="utf-8"
+        )
+    halluc = {
+        "story_id": "s01",
+        "category": "hallucination",
+        "severity": "critical",
+        "source_excerpt": "",
+        "target_excerpt": "",
+        "explanation": "invented",
+        "required_action": "remove",
+    }
+    seen = []
+
+    def _side_effect(*args, **kwargs):
+        system_prompt = kwargs.get("system_prompt", args[0] if args else "")
+        if "final independent editorial decision-maker" in system_prompt:
+            seen.append(kwargs.get("user_message", ""))
+            return _resp({"verdict": verdict, "reason": "checked", "findings": []})
+        return _qa([halluc])
+
+    with patch("btcedu.core.qa_reviewer.call_claude", side_effect=_side_effect):
+        result = _run_gate(db_session, episode, settings)
+    return result, settings, seen
+
+
+def test_adjudication_hold_continues_but_holds_publishing(db_session, tmp_path):
+    from btcedu.core.qa_reviewer import adjudication_publish_hold
+
+    result, settings, _ = _adjudicated_gate(db_session, tmp_path, "hold")
+
+    assert result.status == "success"
+    out = tmp_path / "outputs" / "ep-gate"
+    audit = json.loads((out / "gate_adjudication.json").read_text(encoding="utf-8"))
+    gate_hash = hashlib.sha256((out / "translation_quality_gate.json").read_bytes()).hexdigest()
+    assert audit["gate_sha256"] == gate_hash
+    assert adjudication_publish_hold(settings, "ep-gate").startswith(
+        "translation adjudication hold"
+    )
+
+
+def test_adjudication_approve_lets_the_episode_publish(db_session, tmp_path):
+    from btcedu.core.qa_reviewer import adjudication_publish_hold
+
+    _, settings, _ = _adjudicated_gate(db_session, tmp_path, "approve")
+
+    assert adjudication_publish_hold(settings, "ep-gate") is None
+
+
+def test_a_hold_on_an_earlier_gate_does_not_hold_the_current_one(db_session, tmp_path):
+    from btcedu.core.qa_reviewer import adjudication_publish_hold
+
+    _, settings, _ = _adjudicated_gate(db_session, tmp_path, "hold")
+    gate_path = tmp_path / "outputs" / "ep-gate" / "translation_quality_gate.json"
+    gate_path.write_text(gate_path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+
+    assert adjudication_publish_hold(settings, "ep-gate") is None
+
+
+def test_adjudicator_sees_the_whole_narration(db_session, tmp_path):
+    narration = "Metin. " * 2500 + "SON_CUMLE"
+
+    _, _, seen = _adjudicated_gate(db_session, tmp_path, "approve", narration=narration)
+
+    assert len(narration) > 12000
+    assert "SON_CUMLE" in seen[0]
+
+
+def test_transcript_issue_in_the_unaired_outro_does_not_block(db_session, tmp_path):
+    from btcedu.core.qa_reviewer import _load_transcript_unresolved
+
+    _, settings = _make_episode(db_session, tmp_path, [("s01", "Text.", "Metin.", True)])
+    stories_path = tmp_path / "outputs" / "ep-gate" / "stories.json"
+    doc = json.loads(stories_path.read_text(encoding="utf-8"))
+    outro = _story("s02", 2, "Und wir begleiten die Tür.", "", lead=False)
+    outro.update(category="meta", story_type="outro", source_segment_ids=["seg-0002"])
+    doc["stories"].append(outro)
+    stories_path.write_text(json.dumps(doc), encoding="utf-8")
+    transcript_qa = {
+        "findings": [
+            {
+                "category": "conflicting_transcriptions",
+                "severity": "critical",
+                "blocking": True,
+                "segment_ids": ["seg-0002"],
+                "message": "hallucinated outro",
+            },
+            {
+                "category": "incomplete_sentence",
+                "severity": "critical",
+                "blocking": True,
+                "segment_ids": ["seg-0001", "seg-0002"],
+                "message": "reaches the narrated story",
+            },
+        ]
+    }
+
+    with patch("btcedu.core.transcript_qa.load_transcript_qa", return_value=transcript_qa):
+        unresolved = _load_transcript_unresolved(settings, "ep-gate")
+
+    assert [item["message"] for item in unresolved] == ["reaches the narrated story"]
+
+
+def _hold_upholding_everything(gate_path):
+    gate = json.loads(gate_path.read_text(encoding="utf-8"))
+    decisions = [
+        {"finding_id": f["finding_id"], "decision": "uphold", "reason": "real"}
+        for f in gate["findings"]
+        if f["status"] == "open"
+    ]
+    return _resp({"verdict": "hold", "reason": "real error", "findings": decisions})
+
+
+def _upheld_repair_run(db_session, tmp_path, *, fixed_after_repair):
+    episode, settings = _make_episode(
+        db_session, tmp_path, [("s01", "Text.", "Metin.", True)], profile="tagesschau_tr"
+    )
+    gate_path = tmp_path / "outputs" / "ep-gate" / "translation_quality_gate.json"
+    halluc = {
+        "story_id": "s01",
+        "category": "hallucination",
+        "severity": "critical",
+        "source_excerpt": "",
+        "target_excerpt": "",
+        "explanation": "invented",
+        "required_action": "remove",
+    }
+    repairs = []
+
+    def _side_effect(*args, **kwargs):
+        system_prompt = kwargs.get("system_prompt", args[0] if args else "")
+        if "final independent editorial decision-maker" in system_prompt:
+            return _hold_upholding_everything(gate_path)
+        if fixed_after_repair and repairs:
+            return _qa()
+        return _qa([halluc])
+
+    def fake_repair(session, episode_id, settings, gate):
+        repairs.append([f["finding_id"] for f in gate["findings"]])
+        _mutate_narration(settings, episode_id, f"repaired{len(repairs)}")
+        return ["s01"]
+
+    with (
+        patch("btcedu.core.qa_reviewer.call_claude", side_effect=_side_effect),
+        patch("btcedu.core.qa_reviewer.apply_targeted_repair", side_effect=fake_repair),
+    ):
+        result = _run_gate(db_session, episode, settings)
+    return result, settings, repairs
+
+
+def test_upheld_findings_are_repaired_before_a_hold_is_accepted(db_session, tmp_path):
+    from btcedu.core.qa_reviewer import adjudication_publish_hold
+
+    result, settings, repairs = _upheld_repair_run(db_session, tmp_path, fixed_after_repair=True)
+
+    assert result.status == "success"
+    assert "GREEN" in result.detail
+    assert len(repairs) == 1
+    gate = load_quality_gate(settings, "ep-gate")
+    assert gate["decision"] == "green"
+    assert gate["retry_history"][-1]["note"] == "upheld by gate adjudication"
+    assert adjudication_publish_hold(settings, "ep-gate") is None
+
+
+def test_upheld_repairs_stop_at_the_retry_budget(db_session, tmp_path):
+    from btcedu.core.qa_reviewer import adjudication_publish_hold
+
+    result, settings, repairs = _upheld_repair_run(db_session, tmp_path, fixed_after_repair=False)
+
+    # tagesschau_tr allows two automatic repairs; after that the hold stands.
+    assert len(repairs) == 2
+    assert result.status == "success"
+    assert load_quality_gate(settings, "ep-gate")["retry_generation"] == 2
+    assert adjudication_publish_hold(settings, "ep-gate") is not None

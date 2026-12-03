@@ -155,6 +155,13 @@ Verantwortlich: **Du** = Betreiber, **Agent** = Umsetzung im Repository.
 - [x] **Du:** Danach `auto_publish: true` und Ziel `production` freigeben (zunächst `unlisted`, nach einer Woche `public`)
 - [x] **Agent:** Upload über YouTube Studio im Browser (`upload_method: studio`), solange das
   API-Kontingent 0 ist; Sichtbarkeit neuer Uploads per Dashboard-Schalter „YouTube"
+- [x] **Agent:** Automatische Freigabe der Übersetzung abgesichert – *03.12.: ein „hold" der
+  Adjudikation lässt die Pipeline weiterlaufen, die Folge wartet aber auf die Publish-Freigabe
+  (Urteil per Hash an das Gate gebunden); vom Adjudikator bestätigte Befunde werden vorher
+  gezielt nachübersetzt (Budget `max_automatic_retries`); Adjudikator sieht die ganze
+  Erzählung (bisher bei 12 000 Zeichen abgeschnitten); Transkriptfehler nur in Vor-/Abspann
+  blockieren nicht; Übersetzungsregeln für Landesbehörden, Referentenentwurf, abschlagsfreie
+  Rente*
 
 ### M2 – Rechtliche und strategische Absicherung
 
@@ -312,10 +319,9 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 ## Nächste Schritte
 
-1. **Agent:** 01.12. prüfen, ob die Folge vom 30.11. automatisch über YouTube Studio
-   hochgeladen wurde (`publish_jobs`, Kanal), und den ersten Lauf der
-   TTS-Parallelisierung messen (Laufzeit, Spitzenspeicher; Notschalter
-   `TTS_PARALLEL_TAKES=1`).
+1. **Agent:** Ersten Lauf der TTS-Parallelisierung messen (Laufzeit, Spitzenspeicher;
+   Notschalter `TTS_PARALLEL_TAKES=1`) und die erste Folge mit den neuen QA-Regeln prüfen
+   (`gate_adjudication.json`, Nachübersetzungen in `retry_history`).
 2. **Agent:** Stotterprüfung auf Satzanfänge beschränken (entschieden 30.11.), nach dem
    Messlauf.
 3. **Wartet:** YouTube-Prüfantrag läuft (gemeldet 30.11.); nach der Freigabe
@@ -353,6 +359,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-03 | QA-Ursachen 28.11.–01.12.: alle vier Folgen hatten Adjudikation „hold", wurden wegen `block_on_hold: false` aber als freigegeben verbucht; am 30.11./01.12. kam das „hold" von der auf 12 000 Zeichen gekürzten Erzählung, am 28./29.11./01.12. von echten Sinnfehlern (Landesbehörde als „Federal", „kesintisiz emeklilik"), die nie nachübersetzt wurden, weil Whisper-Phantomtext im Abspann das Gate rot machte. Behoben: „hold" hält die Veröffentlichung an, bestätigte Befunde werden nachübersetzt, volle Erzählung, Vor-/Abspann-Transkript blockiert nicht, Übersetzungsregeln ergänzt |
 | 2026-12-02 | Pilot vorbereitet: Platzhalter-Looks 2–10 entfernt; `publish` lädt eine Folge, deren Render die Moderatorin zeigt (`avatar_clip` in `render_manifest.json`), trotz `auto_publish` nicht selbst hoch, sondern fordert die Publish-Freigabe an; Bereitschaftsprüfung erkennt das (echter Lauf: 34 pass, 2 warning, 2 blocked – Rechte-Datei, Studio-Manifest) |
 | 2026-12-02 | Bereitschaftsprüfung: Online-Teil auf HeyGen v3, bei Web-Bestellung Prüfung der Vorlagenvideos (echter Lauf: Front und Seite fertig); Stock-Avatar ohne Personen-Einwilligung, KI-Hinweis bleibt Pflicht; Profil `avatar_type: studio_avatar`. Offene Pilot-Blocker: Rechte-Datei, Studio aktivieren, Platzhalter-Looks, auto_publish. 1209 Tests grün. |
 | 2026-12-02 | KI-Hinweis im Bild: `anchorgen` schreibt Pflicht und Text aus der Rechte-Datei ins Anker-Manifest, jede Moderationsszene trägt ihn oben links (Roboto Condensed 28 px, unter der Themenleiste); fehlt der Text trotz Pflicht, verweigert der Render. Wandschlagzeile und Zoom-Übergang nach Abgleich mit der Sendung vom 01.12. gestrichen (tagesschau: Bild ohne Text, harter Schnitt). Veralteter Publisher-Test an `publish_target: production` angepasst. 1199 Tests grün. |

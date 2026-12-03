@@ -551,6 +551,24 @@ def _load_story_structure(settings: Settings, episode_id: str) -> list[dict]:
     return []
 
 
+def _unaired_segment_ids(settings: Settings, episode_id: str) -> set[str]:
+    """Segments that only feed the source's own intro/outro, which is never narrated."""
+    from btcedu.core.story_ranking import _is_meta
+
+    path = Path(settings.outputs_dir) / episode_id / "stories.json"
+    try:
+        stories = json.loads(path.read_text(encoding="utf-8")).get("stories") or []
+    except (OSError, ValueError, AttributeError):
+        return set()
+    aired: set[str] = set()
+    unaired: set[str] = set()
+    for story in stories:
+        if isinstance(story, dict):
+            ids = story.get("source_segment_ids") or []
+            (unaired if _is_meta(story) else aired).update(ids)
+    return unaired - aired
+
+
 def _load_transcript_unresolved(settings: Settings, episode_id: str) -> list[dict]:
     try:
         from btcedu.core.transcript_qa import load_transcript_qa
@@ -560,8 +578,17 @@ def _load_transcript_unresolved(settings: Settings, episode_id: str) -> list[dic
         document = None
     if not document:
         return []
+    unaired = _unaired_segment_ids(settings, episode_id)
     unresolved = []
     for finding in document.get("findings") or []:
+        segment_ids = finding.get("segment_ids") or []
+        if segment_ids and set(segment_ids) <= unaired:
+            logger.info(
+                "Transcript issue in %s only affects the unaired intro/outro (%s)",
+                episode_id,
+                ", ".join(segment_ids),
+            )
+            continue
         if finding.get("blocking") or finding.get("severity") in ("critical", "major"):
             unresolved.append(
                 {
@@ -2003,6 +2030,73 @@ def resolve_translation_quality_gate(
     return result
 
 
+def repair_upheld_findings(
+    session: Session,
+    episode_id: str,
+    settings: Settings,
+    adjudication: GateAdjudicationResult,
+) -> QaReviewResult | None:
+    """Re-translate only the stories whose findings the adjudicator upheld, then re-gate.
+
+    Shares the gate's ``retry_generation`` budget with the YELLOW repairs, so a
+    'hold' can never loop. Returns the new gate result, or None when nothing
+    was repaired.
+    """
+    upheld = {
+        d.get("finding_id")
+        for d in adjudication.finding_decisions
+        if d.get("decision") == "uphold" and d.get("finding_id")
+    }
+    gate = load_quality_gate(settings, episode_id) or {}
+    if not upheld or not gate:
+        return None
+    episode = session.query(Episode).filter(Episode.episode_id == episode_id).first()
+    config = resolve_qa_config(settings, episode) if episode else {}
+    max_retries = int(config.get("quality_gate", {}).get("max_automatic_retries", 2))
+    generation = int(gate.get("retry_generation", 0))
+    if generation >= max_retries:
+        return None
+    upheld_gate = {
+        **gate,
+        "findings": [f for f in gate.get("findings", []) if f.get("finding_id") in upheld],
+    }
+    cost_before = _cumulative_cost(session, episode) if episode else 0.0
+    repaired = apply_targeted_repair(session, episode_id, settings, upheld_gate)
+    if not repaired:
+        return None
+    cost_after = _cumulative_cost(session, episode) if episode else cost_before
+    generation += 1
+    retry_history = list(gate.get("retry_history", []))
+    retry_history.append(
+        {
+            "generation": generation,
+            "action": "translate_adapt",
+            "target_story_ids": repaired,
+            "finding_ids": sorted(upheld),
+            "provider": getattr(settings, "llm_provider", None),
+            "model": effective_model(settings),
+            "cost_usd": max(0.0, cost_after - cost_before),
+            "resulting_status": None,
+            "note": "upheld by gate adjudication",
+        }
+    )
+    logger.info(
+        "Repairing %d upheld finding(s) in %s for %s",
+        len(upheld),
+        ", ".join(repaired),
+        episode_id,
+    )
+    return generate_qa_review(
+        session,
+        episode_id,
+        settings,
+        force=True,
+        previous_gate=gate,
+        generation=generation,
+        retry_history=retry_history,
+    )
+
+
 GATE_ADJUDICATION_ARTIFACT = "gate_adjudication.json"
 
 
@@ -2022,6 +2116,7 @@ class GateAdjudicationResult:
     cost_usd: float = 0.0
     audit_path: str = ""
     error: str | None = None
+    gate_sha256: str = ""
 
 
 def _gate_adjudication_route(config: dict) -> dict | None:
@@ -2105,6 +2200,7 @@ def _perform_gate_adjudication(
     findings_payload: list[dict],
     context: dict,
     artifact_name: str,
+    gate_sha256: str = "",
 ) -> GateAdjudicationResult:
     """Shared LLM adjudication used by every blocking review gate.
 
@@ -2119,6 +2215,7 @@ def _perform_gate_adjudication(
         open_finding_count=len(findings_payload),
         provider=route["provider"],
         model=route["model"],
+        gate_sha256=gate_sha256,
     )
     if not findings_payload:
         result.approved = True
@@ -2211,6 +2308,7 @@ def adjudicate_quality_gate(
     block_on_hold = route["block_on_hold"]
     if gate is None:
         gate = load_quality_gate(settings, episode_id) or {}
+    gate_sha256 = _quality_gate_sha256(settings, episode_id)
     open_findings = [
         f for f in gate.get("findings", []) if isinstance(f, dict) and f.get("status") == "open"
     ]
@@ -2220,6 +2318,7 @@ def adjudicate_quality_gate(
         open_finding_count=len(open_findings),
         provider=route["provider"],
         model=route["model"],
+        gate_sha256=gate_sha256,
     )
 
     if not open_findings:
@@ -2259,9 +2358,45 @@ def adjudicate_quality_gate(
         gate_decision=gate.get("decision"),
         gate_reasons=gate.get("reasons", []),
         findings_payload=findings_payload,
-        context={"target_narration": target_narration[:12000]},
+        context={"target_narration": target_narration},
         artifact_name=GATE_ADJUDICATION_ARTIFACT,
+        gate_sha256=gate_sha256,
     )
+
+
+def _quality_gate_sha256(settings: Settings, episode_id: str) -> str:
+    path = Path(settings.outputs_dir) / episode_id / QUALITY_GATE_ARTIFACT
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def adjudication_publish_hold(settings: Settings, episode_id: str) -> str | None:
+    """Why the automatic verdict on the current gate does not cover an unattended upload.
+
+    With ``block_on_hold: false`` a 'hold' still lets the pipeline run on, but
+    only a clean 'approve' of this very gate may publish without a person.
+    """
+    base = Path(settings.outputs_dir) / episode_id
+    try:
+        audit = json.loads((base / GATE_ADJUDICATION_ARTIFACT).read_text(encoding="utf-8"))
+        gate_bytes = (base / QUALITY_GATE_ARTIFACT).read_bytes()
+    except (OSError, ValueError):
+        return None
+    recorded = audit.get("gate_sha256")
+    if recorded and recorded != hashlib.sha256(gate_bytes).hexdigest():
+        return None
+    if not recorded:
+        try:
+            if json.loads(gate_bytes).get("decision") == "green":
+                return None
+        except ValueError:
+            pass
+    if audit.get("verdict") == "approve" and not audit.get("error"):
+        return None
+    verdict = audit.get("verdict") or "failed"
+    return f"translation adjudication {verdict}: {audit.get('reason') or ''}"[:300]
 
 
 TRANSCRIPT_GATE_ADJUDICATION_ARTIFACT = "gate_adjudication_transcript_qa.json"
@@ -2362,6 +2497,7 @@ def _write_gate_adjudication_audit(
                 "finding_decisions": result.finding_decisions,
                 "cost_usd": result.cost_usd,
                 "error": result.error,
+                "gate_sha256": result.gate_sha256,
             },
             ensure_ascii=False,
             indent=2,

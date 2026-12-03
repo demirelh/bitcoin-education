@@ -211,6 +211,15 @@ def _render_shows_presenter(settings: Settings, episode: Episode) -> bool:
     return any(scene.get("avatar_clip") for scene in manifest.get("scenes") or [])
 
 
+def _publish_hold_reason(settings: Settings, episode: Episode) -> str | None:
+    """Why this episode must not upload itself even though the profile auto-publishes."""
+    if _render_shows_presenter(settings, episode):
+        return "the AI presenter is on screen"
+    from btcedu.core.qa_reviewer import adjudication_publish_hold
+
+    return adjudication_publish_hold(settings, episode.episode_id)
+
+
 def _profile_pipeline_flags(settings: Settings, episode: Episode) -> tuple[bool, bool]:
     """Return (auto_approve_reviews, auto_publish) for the episode's profile.
 
@@ -987,10 +996,31 @@ def _run_stage(
                 # artifact-bound translation_qa approval — exactly what a human
                 # reviewer produces — so downstream chapterize proceeds too.
                 if qa_result.decision != "green" and not manual_ok:
-                    from btcedu.core.qa_reviewer import adjudicate_quality_gate
+                    from btcedu.core.qa_reviewer import (
+                        adjudicate_quality_gate,
+                        repair_upheld_findings,
+                    )
 
                     adjudication = adjudicate_quality_gate(session, episode.episode_id, settings)
-                    if adjudication.performed and adjudication.approved:
+                    # A 'hold' first gets its upheld findings repaired, within the retry budget.
+                    while adjudication.performed and adjudication.verdict == "hold":
+                        repaired = repair_upheld_findings(
+                            session, episode.episode_id, settings, adjudication
+                        )
+                        if repaired is None:
+                            break
+                        qa_result = repaired
+                        artifacts = gate_review_artifacts(settings, episode.episode_id)
+                        if qa_result.decision == "green":
+                            break
+                        adjudication = adjudicate_quality_gate(
+                            session, episode.episode_id, settings
+                        )
+                    if (
+                        qa_result.decision != "green"
+                        and adjudication.performed
+                        and adjudication.approved
+                    ):
                         approve_stage_for_artifacts(
                             session,
                             episode.episode_id,
@@ -1723,8 +1753,11 @@ def _run_stage(
 
         elif stage_name == "publish":
             _, auto_publish = _profile_pipeline_flags(settings, episode)
-            if auto_publish and _render_shows_presenter(settings, episode):
-                # The bulletin may publish itself; a synthetic presenter may not.
+            hold_reason = _publish_hold_reason(settings, episode) if auto_publish else None
+            if hold_reason:
+                logger.info(
+                    "  publish waits for a person: %s (%s)", hold_reason, episode.episode_id
+                )
                 auto_publish = False
             if not auto_publish:
                 # auto_publish disabled (e.g. tagesschau): the pipeline must never
@@ -1760,7 +1793,11 @@ def _run_stage(
                     "publish",
                     "review_pending",
                     elapsed,
-                    detail="awaiting final publish approval (auto_publish disabled for profile)",
+                    detail=(
+                        f"awaiting final publish approval ({hold_reason})"
+                        if hold_reason
+                        else "awaiting final publish approval (auto_publish disabled for profile)"
+                    ),
                 )
 
             max_age_h = _profile_youtube_config(settings, episode).get("auto_publish_max_age_hours")

@@ -367,3 +367,18 @@ def test_a_stem_counted_across_a_whole_take_is_not_evidence():
     heard = OPENING_HEARD_CLEAN + " Karar yerine getirildi. Yerinde inceleme sürüyor."
 
     assert not find_repetition(expected, heard, whole=True)
+
+
+# --------------------------------------------------------------------------- #
+# Rejections that cost paid retries in production and were not stumbles
+# --------------------------------------------------------------------------- #
+@pytest.mark.parametrize(
+    "expected,heard",
+    [
+        ("Avrupa Komisyonu'nun önerisi kabul edildi.", "Avrupa komisyonunun önerisi kabul edildi."),
+        ("Merkez Bankası'nın kararı bekleniyor.", "Merkez bankasının kararı bekleniyor."),
+        ("Cumartesi yer yer sis bekleniyor.", "Cumartesi yeryer sis bekleniyor."),
+    ],
+)
+def test_a_suffix_after_an_apostrophe_or_a_joined_word_is_no_stumble(expected, heard):
+    assert find_doubled_syllable(expected, heard) == ""

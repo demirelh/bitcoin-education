@@ -44,6 +44,18 @@ window cannot support: did the take read roughly the text it was given? Not
 word for word — the recogniser is not accurate enough for that — but closely
 enough that a take which trails off into syllable salad, or swallows its first
 sentence, is told apart from one the recogniser merely misspelled.
+
+Why the openings are not cut out sentence by sentence
+-----------------------------------------------------
+Tried on 2026-12-04 to make the check cheaper. On the Pi `small` spends about
+forty seconds per call before it reads a word, so five sentence openings
+transcribed one by one cost 190 s against 89 s for the whole 22-second take, and
+two-second clips made it hallucinate whole sentences. Openings joined into one
+clip fared no better: the recogniser declared the rest silence after the first
+sentence. Greedy decoding was a quarter faster but smoothed the repetitions
+away ("Bugün, bugün" heard as "Bugün"): of 50 takes with a stutter spliced in it
+caught 28 where beam search caught 32. One beam-searched call over the take
+remains the cheapest reliable reading.
 """
 
 from __future__ import annotations
@@ -97,6 +109,10 @@ _STEM_LENGTH = 5
 
 _WORD_SPLIT = re.compile(r"[^\wçğıöşüÇĞİÖŞÜ]+", re.UNICODE)
 
+#: Turkish writes the case ending of a name after an apostrophe ("Komisyonu'nun");
+#: the recogniser writes the word whole ("komisyonunun").
+_APOSTROPHES = re.compile(r"['’`´]")
+
 #: A syllable of two or three letters immediately repeated inside one word —
 #: the "ünün" in "gününün". Two letters is the shortest unit a Turkish voice
 #: restarts on; more than three stops being a syllable.
@@ -118,7 +134,7 @@ class StutterVerdict:
 
 
 def _normalise(text: str) -> list[str]:
-    lowered = text.lower().replace("i̇", "i").replace("İ", "i")
+    lowered = _APOSTROPHES.sub("", text.lower().replace("i̇", "i").replace("İ", "i"))
     return [w for w in _WORD_SPLIT.split(lowered) if w]
 
 
@@ -238,7 +254,8 @@ def find_doubled_syllable(expected: str, heard: str) -> str:
     Turkish has legitimate doubled syllables, and any that were asked for are
     in the text; what is left is the voice's own invention.
     """
-    expected_words = set(_normalise(expected))
+    script = _normalise(expected)
+    expected_words = set(script) | {a + b for a, b in zip(script, script[1:])}
     for word in _normalise(heard):
         if len(word) < _MIN_WORD_LENGTH + 2 or word in expected_words:
             continue

@@ -217,6 +217,10 @@ stage_config:
     # plan (Starter 3). Neither value is part of the audio hash.
     parallel_takes: 4
     max_concurrent_requests: 2
+    # Stutter checks run on one GitHub runner for the whole stage (the Pi needs
+    # ~90 s per take); any runner trouble falls back to checking on the Pi.
+    # TTS_STUTTER_CHECK_WHERE=local in .env switches it off.
+    stutter_check_where: github
     noise_retries: 3
     noise_floor_max_db: -55.0
     adaptive_retries: true

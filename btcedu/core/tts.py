@@ -10,6 +10,7 @@ import threading
 import time
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -329,6 +330,8 @@ def generate_tts(
 
     stage_started = time.monotonic()
     runner: _TakeRunner | None = None
+    remote_stutter = None
+    remote_stutter_token = None
     budget: _TTSBudget | None = None
     tts_service = None
     max_concurrent = 0
@@ -367,6 +370,16 @@ def generate_tts(
         parallel_takes = 1 if settings.dry_run else int(tts_config.get("parallel_takes", 1))
         max_concurrent = int(tts_config.get("max_concurrent_requests", 2))
         runner = _TakeRunner(parallel_takes)
+        if tts_config.get("stutter_check_where") == "github" and not settings.dry_run:
+            from btcedu.core.remote_stutter import RemoteStutterChecker
+
+            workers = runner.workers
+            remote_stutter = RemoteStutterChecker(
+                settings,
+                episode_id,
+                local_model=lambda: _local_stutter_model(settings, workers),
+            )
+            remote_stutter_token = _REMOTE_STUTTER.set(remote_stutter)
         if runner.inline:
             # Serial: exactly the old behaviour, the episode cost is re-read
             # from the database before every provider call.
@@ -754,6 +767,9 @@ def generate_tts(
     finally:
         if runner is not None:
             runner.shutdown()
+        if remote_stutter is not None:
+            _REMOTE_STUTTER.reset(remote_stutter_token)
+            remote_stutter.close()
 
 
 def _log_stage_timing(episode_id, started, runner, tts_service, max_concurrent) -> None:
@@ -848,6 +864,10 @@ def _resolve_tts_config(episode, settings: Settings) -> dict:
         # Throughput only — deliberately not part of the voice signature, so
         # changing them never invalidates audio that already exists.
         "parallel_takes": _resolve_parallel_takes(cfg, settings),
+        "stutter_check_where": (
+            str(getattr(settings, "tts_stutter_check_where", "") or "").strip().lower()
+            or str(cfg.get("stutter_check_where") or "local").strip().lower()
+        ),
         "max_concurrent_requests": _positive_int(
             cfg.get(
                 "max_concurrent_requests",
@@ -1294,7 +1314,22 @@ def _normalize_loudness(
     )
 
 
+#: The stage's remote checker, when takes are checked on a GitHub runner. Set
+#: on the stage's own thread, where every take is handed its checker.
+_REMOTE_STUTTER: ContextVar = ContextVar("tts_remote_stutter", default=None)
+
+
 def _stutter_model(settings: Settings, workers: int = 1):
+    """What listens to takes: the stage's remote checker, else the local recogniser."""
+    if getattr(settings, "tts_stutter_check_enabled", False) is not True:
+        return None
+    remote = _REMOTE_STUTTER.get()
+    if remote is not None:
+        return remote
+    return _local_stutter_model(settings, workers)
+
+
+def _local_stutter_model(settings: Settings, workers: int = 1):
     """The recogniser used to listen to takes, loaded once per episode.
 
     Loading costs more than a check does, so the result is memoised per model
@@ -1808,7 +1843,10 @@ def _take_stutters(
     if not text:
         return False
 
-    verdict = tts_stutter.check_take(target, text, model=model)
+    if hasattr(model, "check_take"):
+        verdict = model.check_take(target, text)
+    else:
+        verdict = tts_stutter.check_take(target, text, model=model)
     if not verdict.stuttered:
         return False
 

@@ -1,0 +1,96 @@
+name: Stutter Check
+
+# Reads back TTS takes for stutters while the Pi's TTS stage runs. One run
+# serves the whole stage: it loads faster-whisper once and answers takes that
+# the Pi drops on a temporary draft release, using the same
+# tts_stutter.check_take the Pi uses -- there is no second implementation.
+#
+# Triggered by btcedu/core/remote_stutter.py, not by hand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "Unique id; also used to find this run again"
+        required: true
+      release_id:
+        description: "Draft release the takes and verdicts pass through"
+        required: true
+      model:
+        description: "faster-whisper model, e.g. small"
+        required: true
+      commit:
+        description: "Commit the Pi expects; the run aborts on a mismatch"
+        required: false
+        default: ""
+
+run-name: "stutter ${{ inputs.model }} (${{ inputs.job_id }})"
+
+# A draft release is invisible to a token with only `contents: read`.
+permissions:
+  contents: write
+
+jobs:
+  stutter:
+    name: Stutter check ${{ inputs.job_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify the runner has the code the Pi expects
+        if: inputs.commit != ''
+        run: |
+          actual=$(git rev-parse HEAD)
+          if [ "$actual" != "${{ inputs.commit }}" ]; then
+            echo "::error::Expected ${{ inputs.commit }} but checked out $actual"
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install ffmpeg
+        # The check cuts and measures takes with ffmpeg/ffprobe, as on the Pi.
+        # Bounded like the render job: a hung mirror must not eat the stage.
+        timeout-minutes: 8
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          set -eu
+          if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null; then
+            ffmpeg -version | head -1
+            exit 0
+          fi
+          apt_try() {
+            timeout 240 sudo -E apt-get -y -o Dpkg::Lock::Timeout=120 "$@"
+          }
+          for attempt in 1 2 3; do
+            if apt_try update && apt_try install --no-install-recommends ffmpeg; then
+              ffmpeg -version | head -1
+              exit 0
+            fi
+            sleep $((attempt * 10))
+          done
+          exit 1
+
+      - name: Install btcedu
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[speechcheck]"
+
+      - name: Restore the whisper model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: faster-whisper-${{ inputs.model }}
+
+      - name: Check takes until the Pi is done
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python scripts/stutter_worker.py \
+            --release-id "${{ inputs.release_id }}" \
+            --model "${{ inputs.model }}"

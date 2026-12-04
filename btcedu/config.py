@@ -220,6 +220,10 @@ class Settings(BaseSettings):
     # check disables itself. Empty model disables the check.
     tts_stutter_check_enabled: bool = True
     tts_stutter_model: str = "small"
+    # Where takes are checked: "github" (one runner for the whole TTS stage,
+    # falls back to the Pi on any failure) or "local". Empty lets the profile's
+    # tts.stutter_check_where decide; "local" here is the emergency switch.
+    tts_stutter_check_where: str = ""
 
     # Anchor / talking-avatar video generation
     did_api_key: str = ""
@@ -307,6 +311,11 @@ class Settings(BaseSettings):
     github_transcribe_timeout: int = 2700  # seconds to wait for the run (45 min)
     github_transcribe_poll_interval: int = 15
     github_transcribe_run_lookup_timeout: int = 420
+    # Stutter checks on a GitHub runner during the TTS stage.
+    github_stutter_workflow: str = "stutter.yml"
+    github_stutter_ready_timeout: int = 300  # runner start incl. ffmpeg and model
+    github_stutter_verdict_timeout: int = 240  # per take, once the runner is ready
+    github_stutter_poll_interval: float = 2.0
 
     # YouTube Publishing
     youtube_default_target: Literal["test", "production"] = "test"

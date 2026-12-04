@@ -141,6 +141,34 @@ class GitHubActionsClient:
                 timeout=max(self.request_timeout, 900),
             ).json()
 
+    def upload_release_asset_bytes(self, release_id: int, data: bytes, name: str) -> dict:
+        """Attach in-memory content to a release."""
+        url = f"{UPLOAD_ROOT}/repos/{self.repo}/releases/{release_id}/assets?name={name}"
+        return self._request(
+            "POST",
+            url,
+            data=data,
+            headers={"Content-Type": "application/octet-stream"},
+            timeout=max(self.request_timeout, 300),
+        ).json()
+
+    def list_release_assets(self, release_id: int) -> list[dict]:
+        """The release's assets (first hundred; callers keep the release small)."""
+        return self._request(
+            "GET", f"/repos/{self.repo}/releases/{release_id}/assets", params={"per_page": 100}
+        ).json()
+
+    def download_release_asset(self, asset_id: int) -> bytes:
+        return self._request(
+            "GET",
+            f"/repos/{self.repo}/releases/assets/{asset_id}",
+            accept="application/octet-stream",
+            timeout=max(self.request_timeout, 300),
+        ).content
+
+    def delete_release_asset(self, asset_id: int) -> None:
+        self._request("DELETE", f"/repos/{self.repo}/releases/assets/{asset_id}")
+
     def delete_release(self, release_id: int) -> None:
         """Remove the temporary release; failures are logged, not raised."""
         try:

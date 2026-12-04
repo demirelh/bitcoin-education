@@ -329,10 +329,10 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 4. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
 5. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
    „Öffentlich" stellen.
-6. **Agent/Du:** Folge 30.11. liegt in Studio als Entwurf (automatischer Upload um 20:49
-   an einem Overlay vor „Weiter“ gescheitert, PublishJob `uploading`). Fix ist in einer
-   anderen Sitzung in Arbeit (uncommittete Änderungen am Studio-Uploader); danach Entwurf
-   fertigstellen oder löschen und neu hochladen.
+6. **Du:** Studio-Uploader repariert (04.12.). In Studio liegen noch die Entwürfe vom 30.11.
+   und 02.12. (PublishJobs #2/#3 `uploading`): entscheiden, ob sie nachträglich veröffentlicht
+   oder gelöscht werden; danach PublishJobs bereinigen. Folge 03.12. wartet auf die
+   Adjudikation (hold: Wehrdienst-Zitat).
 7. **Du/Agent:** Avatar-Pilot (M3) freischalten. Einzige offene Vorbedingung ist die
    Rechte-Datei (Du: außerhalb des Repos anlegen inkl. KI-Hinweistext, Vorschlag „Sunucu yapay
    zekâ ile oluşturulmuştur“). Danach, in dieser Reihenfolge:
@@ -359,6 +359,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-04 | Studio-Upload repariert: Untertitel über den Dialog „Datei hochladen“ (Weiter im verschachtelten Dialog, Abbruch schließt erst diesen, dann den Editor, prüft danach, dass „Weiter“ klickbar ist). Live-Test mit privatem Testvideo + SRT: Untertitel „Türkisch“ veröffentlicht, Wizard bis „Fertig“, Video danach gelöscht. TTS-Laufzeiten 30.11.–03.12.: 1195/1173/1209/1199 s (`parallel_takes=4`). Tests: 4487 grün; 3 Altfehler unabhängig davon (`test_almanya24_e2e`, 2× `test_video_enhancements`) |
 | 2026-12-03 | QA-Ursachen 28.11.–01.12.: alle vier Folgen hatten Adjudikation „hold", wurden wegen `block_on_hold: false` aber als freigegeben verbucht; am 30.11./01.12. kam das „hold" von der auf 12 000 Zeichen gekürzten Erzählung, am 28./29.11./01.12. von echten Sinnfehlern (Landesbehörde als „Federal", „kesintisiz emeklilik"), die nie nachübersetzt wurden, weil Whisper-Phantomtext im Abspann das Gate rot machte. Behoben: „hold" hält die Veröffentlichung an, bestätigte Befunde werden nachübersetzt, volle Erzählung, Vor-/Abspann-Transkript blockiert nicht, Übersetzungsregeln ergänzt |
 | 2026-12-02 | Pilot vorbereitet: Platzhalter-Looks 2–10 entfernt; `publish` lädt eine Folge, deren Render die Moderatorin zeigt (`avatar_clip` in `render_manifest.json`), trotz `auto_publish` nicht selbst hoch, sondern fordert die Publish-Freigabe an; Bereitschaftsprüfung erkennt das (echter Lauf: 34 pass, 2 warning, 2 blocked – Rechte-Datei, Studio-Manifest) |
 | 2026-12-02 | Bereitschaftsprüfung: Online-Teil auf HeyGen v3, bei Web-Bestellung Prüfung der Vorlagenvideos (echter Lauf: Front und Seite fertig); Stock-Avatar ohne Personen-Einwilligung, KI-Hinweis bleibt Pflicht; Profil `avatar_type: studio_avatar`. Offene Pilot-Blocker: Rechte-Datei, Studio aktivieren, Platzhalter-Looks, auto_publish. 1209 Tests grün. |

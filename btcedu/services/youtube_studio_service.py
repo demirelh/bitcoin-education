@@ -210,6 +210,7 @@ class YouTubeStudioService:
         page.locator("ytcp-uploads-dialog #next-button").click()
         if not subtitle_path or not Path(subtitle_path).exists():
             return
+        upload_dialog = page.locator("ytve-captions-editor-upload-dialog tp-yt-paper-dialog")
         try:
             page.locator("ytcp-uploads-dialog #subtitles-button").click(timeout=15_000)
             page.locator(
@@ -218,15 +219,26 @@ class YouTubeStudioService:
             ).first.click(timeout=15_000)
             # The file-type dialog preselects "with timing"; confirming opens the picker.
             with page.expect_file_chooser(timeout=15_000) as chooser:
-                page.locator("#confirm-button:visible").last.click()
+                upload_dialog.locator('ytcp-button[type="filled"]').click(timeout=15_000)
             chooser.value.set_files(str(subtitle_path))
             page.locator("#publish-button:visible").last.click(timeout=60_000)
             page.locator("#publish-button:visible").last.wait_for(state="hidden", timeout=60_000)
             logger.info("Studio upload: subtitles added")
         except Exception as exc:  # the video itself does not depend on captions
             logger.warning("Studio upload: subtitles skipped (%s)", exc)
-            for _ in range(3):
-                page.keyboard.press("Escape")
+            # The nested file-type dialog's backdrop blocks the editor's close button.
+            if upload_dialog.is_visible():
+                upload_dialog.locator('ytcp-button[type="tonal"]').click(timeout=15_000)
+                upload_dialog.wait_for(state="hidden", timeout=15_000)
+            # Studio's modal caption editor ignores Escape and keeps its backdrop.
+            editor = page.locator("ytve-captions-editor-modal")
+            close = editor.locator("#close-button")
+            if close.is_visible():
+                close.click(timeout=15_000)
+            editor.locator(":scope > ytcp-dialog > tp-yt-paper-dialog").wait_for(
+                state="hidden", timeout=15_000
+            )
+            page.locator("ytcp-uploads-dialog #next-button").click(trial=True, timeout=15_000)
 
     def _wait_for_upload(self, page, req, progress_callback) -> None:
         """Block until the bytes are on YouTube; closing the browser earlier aborts the upload."""

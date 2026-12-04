@@ -75,6 +75,14 @@ Each service uses a Protocol for swappable implementations:
   uploads verify `channels.list(mine=true)` before `videos.insert`. Current
   granular quota estimates are recorded by bucket. OAuth tokens are atomically
   written, and both token/client files are maintained at mode 0600.
+- `youtube_studio_service.py` — browser upload with the same publish contract.
+  The subtitle file-type dialog has no `#confirm-button`: scope its continue
+  (`type="filled"`) and cancel (`type="tonal"`) buttons to
+  `ytve-captions-editor-upload-dialog`. Optional subtitle failures cancel this
+  nested dialog first, then close the caption editor and wait for
+  its dialog to hide, then verify the upload wizard is actionable. Escape does
+  not dismiss this modal; cleanup failure must propagate as indeterminate,
+  never force a click through the backdrop or retry the video upload.
 - `feed_service.py` — RSS/YouTube feed parsing -> `list[EpisodeInfo]`
 - `download_service.py` — yt-dlp audio download
 - `transcription_service.py` — provider-neutral OpenAI and local faster-whisper

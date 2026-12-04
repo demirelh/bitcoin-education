@@ -205,6 +205,21 @@ Action:
 - do not use `--force`; btcedu deliberately blocks automatic re-upload while
   the target has an indeterminate `uploading` PublishJob
 
+### Studio next/close button blocked by an overlay backdrop
+
+Check the preceding log for `Studio upload: subtitles skipped`. The caption
+file-type dialog (`ytve-captions-editor-upload-dialog`) has no
+`#confirm-button`; btcedu uses its scoped `ytcp-button[type="filled"]` to
+open the file chooser. Leaving this nested dialog open also blocks the caption
+editor's `#close-button`. On an optional subtitle failure, btcedu first cancels
+the file-type dialog with its scoped `ytcp-button[type="tonal"]` and waits for
+it to hide. It then explicitly closes the editor (which ignores Escape),
+waits for its dialog to hide and verifies that
+the upload wizard accepts pointer events before continuing. If cleanup fails,
+the upload remains indeterminate; do not force-click through the backdrop or
+send the video again. Inspect the existing draft in the selected channel and
+reconcile its outcome as above.
+
 ### `invalid_grant`
 
 Meaning: the refresh token is dead.

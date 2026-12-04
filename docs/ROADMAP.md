@@ -221,12 +221,12 @@ mehrere Kameras (lebendiger).
 
 ### M4 – Pünktlichkeit und Kosten
 
-- [ ] **Agent:** TTS-Kapitel parallel synthetisieren (Ziel < 10 min statt 28 min, innerhalb der ElevenLabs-Gleichzeitigkeitsgrenze)
+- [x] **Agent:** TTS-Kapitel parallel synthetisieren (Ziel < 10 min statt 28 min, innerhalb der ElevenLabs-Gleichzeitigkeitsgrenze) – *04.12.: erreicht, 201 s*
   - [x] Parallelisierung umgesetzt (`1150e69`, Hochrechnung 26 → ≈ 16–17 min) – Ziel noch nicht erreicht, Engpass ist die Stotterprüfung
   - [x] **Agent:** ersten Produktionslauf messen – *04.12.: 02.12. 1209 s, 03.12. 1199 s (vorher 26–28 min), 21 Takes, `parallel_takes=4`, nur 53 s Warten auf ElevenLabs – der Rest ist CPU (Stotterprüfung)*
   - [x] **Du:** Stotterprüfung darf billiger werden (30.11.: nur Satzanfänge prüfen)
   - [x] **Agent:** Stotterprüfung auf die Satzanfänge beschränken – *04.12.: gemessen und verworfen. Whisper `small` kostet auf dem Pi ≈ 40 s pro Aufruf vor dem ersten Wort; 5 Satzanfänge einzeln 190 s statt 89 s für den ganzen Take, kurze Clips halluzinieren, zusammengeschnittene Anfänge bricht Whisper nach dem ersten Satz ab. Schnellere Dekodierung (−20 %) verlor Treffer (28 statt 32 von 50 eingebauten Stotterern). Umgesetzt stattdessen: Fehlalarme beseitigt (Apostroph-Endungen „Komisyonu'nun“, zusammengezogene Wörter „yer yer“) – 12 von 17 nachprüfbaren Ablehnungen seit 24.11. wären entfallen, jede ein bezahlter Take plus ≈ 90 s Prüfung*
-  - [ ] **Du:** Entscheiden, wie TTS unter 10 min kommt – Prüfung auf den GitHub-Runner auslagern (wie Transkription/Render) oder ein kleineres Modell nur als Vorfilter testen
+  - [x] **Agent:** Stotterprüfung auf den GitHub-Runner ausgelagert (`ab248b1`) – *04.12.: ein Runner pro TTS-Schritt, 28 Prüfungen dort (96 s), 0 auf dem Pi; TTS 201 s statt ≈ 20 min; Rückfall auf den Pi bei jedem Fehler*
 - [ ] **Agent:** Avatar-Erzeugung parallel zur übrigen Renderer-Vorbereitung (wartet auf E2, Avatar ist aus)
 - [ ] ~~**Agent:** Textmodelle des Produktionspfads auf direkte API mit Kostenerfassung (E3)~~ entfällt nach E3 (Copilot CLI bleibt)
 - [ ] **Agent:** Hörprobe ElevenLabs-Modelle; Transkriptionsvergleich per `regression-run` (braucht Budget)
@@ -320,18 +320,15 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 ## Nächste Schritte
 
-1. **Du:** Entscheiden, wie TTS unter 10 min kommt (Satzanfänge-Prüfung ist auf dem Pi nicht
-   billiger, siehe M4): Stotterprüfung auf den GitHub-Runner auslagern oder ein kleineres
-   Modell als Vorfilter testen.
-2. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
+1. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
    (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook mit
    QA-Freigabe einrichten.
-3. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
-4. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
+2. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
+3. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
    „Öffentlich" stellen.
-5. **Du:** Folge 03.12. wartet auf die Adjudikation (hold: Wehrdienst-Zitat) – im Dashboard
+4. **Du:** Folge 03.12. wartet auf die Adjudikation (hold: Wehrdienst-Zitat) – im Dashboard
    prüfen und freigeben oder verwerfen.
-6. **Du/Agent:** Avatar-Pilot (M3) freischalten. Einzige offene Vorbedingung ist die
+5. **Du/Agent:** Avatar-Pilot (M3) freischalten. Einzige offene Vorbedingung ist die
    Rechte-Datei (Du: außerhalb des Repos anlegen inkl. KI-Hinweistext, Vorschlag „Sunucu yapay
    zekâ ile oluşturulmuştur“). Danach, in dieser Reihenfolge:
    1. `anchor.rights.record_file` im Profil auf die Datei setzen.
@@ -354,6 +351,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-04 | Stotterprüfung auf dem GitHub-Runner (`ab248b1`): erste Folge 04.12. – TTS 201 s statt ≈ 20 min, 28 Prüfungen auf dem Runner, 0 lokal, Release gelöscht, Runner-Lauf 3:18 min erfolgreich. Gesamtlauf 20:32–21:29 (Upload https://youtu.be/4BYjUrKlNok), 2,78 USD. QA: zwei gezielte Nachübersetzungen nach „hold", danach „approve" |
 | 2026-12-04 | Stotterprüfung offline validiert (keine ElevenLabs-Aufrufe): 90 abgenommene Takes aus 5 Folgen und 50 Takes mit eingebautem Stottern aus 3 Folgen, gleiche Transkription wie in Produktion. Neue Regeln: 3 Fehlalarme weniger, keine neue Ablehnung; Treffer 33 statt 32 von 50. Satzanfänge-Prüfung und schnellere Dekodierung gemessen und verworfen (teurer bzw. weniger Treffer). YouTube-API-Antrag zurückgestellt, Upload läuft über die Studio-Skripte |
 | 2026-12-04 | Erste Folgen mit den neuen QA-Regeln: 03.12. – zwei gezielte Nachübersetzungen der bestätigten Befunde (s03, s05), Urteil blieb „hold" (Wehrdienst-Zitat, Reporterbericht als Direktzitat) → Publish-Freigabe angefordert statt Upload. TTS parallel: 1209 s (02.12.) / 1199 s (03.12.) statt 26–28 min, nur 53 s Providerwartezeit |
 | 2026-12-04 | Studio-Upload repariert: Untertitel über den Dialog „Datei hochladen“ (Weiter im verschachtelten Dialog, Abbruch schließt erst diesen, dann den Editor, prüft danach, dass „Weiter“ klickbar ist). Live-Test mit privatem Testvideo + SRT: Untertitel „Türkisch“ veröffentlicht, Wizard bis „Fertig“, Video danach gelöscht. Entwürfe 30.11./02.12. auf Wunsch gelöscht, PublishJobs #2/#3 → `failed` (Notiz im Job). TTS-Laufzeiten 30.11.–03.12.: 1195/1173/1209/1199 s (`parallel_takes=4`). Tests: 4487 grün; 3 Altfehler unabhängig davon (`test_almanya24_e2e`, 2× `test_video_enhancements`) |

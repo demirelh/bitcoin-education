@@ -218,3 +218,31 @@ Measured on the 2026-09-30 bulletin (16 MB audio):
 
 The runner installs the `speechcheck` extra; `av` is held below 19 because
 faster-whisper 1.2.1 passes an argument PyAV 19 removed.
+
+## Remote stutter checks
+
+The TTS stage listens to every take with faster-whisper `small` to catch a voice
+stumbling over its words. On the Pi that is ~90 s per take and was ~90 % of the
+stage. With `tts.stutter_check_where: github` (profile `tagesschau_tr`) the first
+take that needs a check dispatches `.github/workflows/stutter.yml` once for the
+whole stage. `scripts/stutter_worker.py` loads the model, posts `ready.json` on a
+draft release, then answers every `job-<id>.json` the Pi uploads with
+`verdict-<id>.json`, using the same `tts_stutter.check_take` as the Pi -- no
+second implementation (`btcedu/core/remote_stutter.py`). The Pi deletes answered
+assets and, at the end of the stage, the release; the runner stops when the
+release is gone, after 10 idle minutes or at 50 minutes.
+
+Any failure -- code not pushed, runner not ready in time, missing verdict, API
+error, a runner-side exception -- sends that take and all later ones to the
+local check. A runner error is never read as a clean take.
+
+Measured on the 2026-12-04 bulletin: TTS 201 s instead of ~20 min, 28 checks on
+the runner (96 s of runner time), runner run 3 min 18 s including setup.
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `TTS_STUTTER_CHECK_WHERE` | empty | `local` forces the Pi, `github` the runner; empty: profile |
+| `GITHUB_STUTTER_WORKFLOW` | `stutter.yml` | Workflow file name |
+| `GITHUB_STUTTER_READY_TIMEOUT` | `300` | Seconds the runner may take to load the model |
+| `GITHUB_STUTTER_VERDICT_TIMEOUT` | `240` | Seconds per take once the runner is ready |
+| `GITHUB_STUTTER_POLL_INTERVAL` | `2.0` | Seconds between release listings on the Pi |

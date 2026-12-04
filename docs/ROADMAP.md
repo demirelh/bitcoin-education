@@ -223,7 +223,7 @@ mehrere Kameras (lebendiger).
 
 - [ ] **Agent:** TTS-Kapitel parallel synthetisieren (Ziel < 10 min statt 28 min, innerhalb der ElevenLabs-Gleichzeitigkeitsgrenze)
   - [x] Parallelisierung umgesetzt (`1150e69`, Hochrechnung 26 → ≈ 16–17 min) – Ziel noch nicht erreicht, Engpass ist die Stotterprüfung
-  - [ ] **Agent:** ersten Produktionslauf messen (Log „TTS timing for …", Spitzenspeicher)
+  - [x] **Agent:** ersten Produktionslauf messen – *04.12.: 02.12. 1209 s, 03.12. 1199 s (vorher 26–28 min), 21 Takes, `parallel_takes=4`, nur 53 s Warten auf ElevenLabs – der Rest ist CPU (Stotterprüfung)*
   - [x] **Du:** Stotterprüfung darf billiger werden (30.11.: nur Satzanfänge prüfen)
   - [ ] **Agent:** Stotterprüfung auf die Satzanfänge beschränken, danach Laufzeit messen (Ziel TTS < 10 min)
 - [ ] **Agent:** Avatar-Erzeugung parallel zur übrigen Renderer-Vorbereitung (wartet auf E2, Avatar ist aus)
@@ -319,11 +319,11 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 ## Nächste Schritte
 
-1. **Agent:** Ersten Lauf der TTS-Parallelisierung messen (Laufzeit, Spitzenspeicher;
-   Notschalter `TTS_PARALLEL_TAKES=1`) und die erste Folge mit den neuen QA-Regeln prüfen
-   (`gate_adjudication.json`, Nachübersetzungen in `retry_history`).
-2. **Agent:** Stotterprüfung auf Satzanfänge beschränken (entschieden 30.11.), nach dem
-   Messlauf.
+1. **Agent:** Stotterprüfung auf Satzanfänge beschränken (entschieden 30.11.) – TTS braucht
+   mit 4 parallelen Takes noch ≈ 20 min, davon nur 53 s Warten auf ElevenLabs.
+2. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
+   (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook mit
+   QA-Freigabe einrichten.
 3. **Wartet:** YouTube-Prüfantrag läuft (gemeldet 30.11.); nach der Freigabe
    `upload_method: api` setzen.
 4. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
@@ -340,9 +340,6 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    3. `btcedu anchor-readiness --profile tagesschau_tr --online` muss READY melden.
    4. `ANCHOR_ENABLED=true` in `.env`; Folgen mit Moderatorin warten auf die Publish-Freigabe
       und gehen `unlisted` hoch.
-8. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
-   (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook mit
-   QA-Freigabe einrichten.
 
 ## Einordnung älterer Pläne
 
@@ -357,6 +354,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-04 | Erste Folgen mit den neuen QA-Regeln: 03.12. – zwei gezielte Nachübersetzungen der bestätigten Befunde (s03, s05), Urteil blieb „hold" (Wehrdienst-Zitat, Reporterbericht als Direktzitat) → Publish-Freigabe angefordert statt Upload. TTS parallel: 1209 s (02.12.) / 1199 s (03.12.) statt 26–28 min, nur 53 s Providerwartezeit |
 | 2026-12-04 | Studio-Upload repariert: Untertitel über den Dialog „Datei hochladen“ (Weiter im verschachtelten Dialog, Abbruch schließt erst diesen, dann den Editor, prüft danach, dass „Weiter“ klickbar ist). Live-Test mit privatem Testvideo + SRT: Untertitel „Türkisch“ veröffentlicht, Wizard bis „Fertig“, Video danach gelöscht. Entwürfe 30.11./02.12. auf Wunsch gelöscht, PublishJobs #2/#3 → `failed` (Notiz im Job). TTS-Laufzeiten 30.11.–03.12.: 1195/1173/1209/1199 s (`parallel_takes=4`). Tests: 4487 grün; 3 Altfehler unabhängig davon (`test_almanya24_e2e`, 2× `test_video_enhancements`) |
 | 2026-12-03 | QA-Ursachen 28.11.–01.12.: alle vier Folgen hatten Adjudikation „hold", wurden wegen `block_on_hold: false` aber als freigegeben verbucht; am 30.11./01.12. kam das „hold" von der auf 12 000 Zeichen gekürzten Erzählung, am 28./29.11./01.12. von echten Sinnfehlern (Landesbehörde als „Federal", „kesintisiz emeklilik"), die nie nachübersetzt wurden, weil Whisper-Phantomtext im Abspann das Gate rot machte. Behoben: „hold" hält die Veröffentlichung an, bestätigte Befunde werden nachübersetzt, volle Erzählung, Vor-/Abspann-Transkript blockiert nicht, Übersetzungsregeln ergänzt |
 | 2026-12-02 | Pilot vorbereitet: Platzhalter-Looks 2–10 entfernt; `publish` lädt eine Folge, deren Render die Moderatorin zeigt (`avatar_clip` in `render_manifest.json`), trotz `auto_publish` nicht selbst hoch, sondern fordert die Publish-Freigabe an; Bereitschaftsprüfung erkennt das (echter Lauf: 34 pass, 2 warning, 2 blocked – Rechte-Datei, Studio-Manifest) |

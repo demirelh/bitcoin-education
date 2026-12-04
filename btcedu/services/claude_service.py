@@ -5,7 +5,9 @@ import inspect
 import json
 import logging
 import shutil
+import sqlite3
 import uuid
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -484,6 +486,21 @@ def _discard_copilot_session(session_id: str, env: dict[str, str]) -> None:
     """Remove the saved session of a one-shot call so it does not flood the session list."""
     home = Path(env.get("COPILOT_HOME") or Path.home() / ".copilot")
     shutil.rmtree(home / "session-state" / session_id, ignore_errors=True)
+    # Newer CLI versions also index each session in session-store.db, which feeds the session list.
+    store = home / "session-store.db"
+    if not store.exists():
+        return
+    try:
+        with closing(sqlite3.connect(store, timeout=30)) as db, db:
+            tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+            for table in tables:
+                columns = {r[1] for r in db.execute(f'PRAGMA table_info("{table}")')}
+                if table != "sessions" and "session_id" in columns:
+                    db.execute(f'DELETE FROM "{table}" WHERE session_id = ?', (session_id,))
+            if "sessions" in tables:
+                db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+    except sqlite3.Error as exc:
+        logger.warning("Could not drop Copilot session %s from session store: %s", session_id, exc)
 
 
 def _copilot_prompt_argument(prompt: str, prompt_path: str) -> str:

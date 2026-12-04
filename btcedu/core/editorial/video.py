@@ -65,7 +65,7 @@ from btcedu.models.video_edition import (
 ROLE_NOTICE = {
     MediaRole.EVENT.value: "",
     MediaRole.ARCHIVE.value: "ARŞİV",
-    MediaRole.SYMBOLIC.value: "SEMBOL GÖRSEL",
+    MediaRole.SYMBOLIC.value: "TEMSİLİ GÖRSEL",
     MediaRole.PORTRAIT.value: "ARŞİV",
 }
 

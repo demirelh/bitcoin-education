@@ -135,10 +135,12 @@ def _media_markup(
     if not article.media:
         return (
             f'<div class="{class_name} story-image-placeholder" aria-hidden="true">'
+            f'<img class="placeholder-logo" src={quoteattr(_site_path(config, "/assets/logo.svg"))}'
+            ' alt="" width="56" height="56">'
             f"<span>{_e(_category_label(article.section))}</span></div>"
         )
     item = article.media[0]
-    notice = {"archive": "ARŞİV", "symbolic": "SEMBOL GÖRSEL", "portrait": "PORTRE"}.get(
+    notice = {"archive": "ARŞİV", "symbolic": "TEMSİLİ GÖRSEL", "portrait": "PORTRE"}.get(
         item.role, ""
     )
     media_url = _site_path(config, f"/media/{item.file_name}")
@@ -1054,6 +1056,7 @@ main {
 .story-image.media-portrait img { object-fit: contain; }
 .story-image-placeholder {
   align-items: end;
+  position: relative;
   aspect-ratio: 16 / 9;
   background:
     linear-gradient(135deg, rgb(0 74 132 / 92%), rgb(0 35 70 / 94%)),
@@ -1065,6 +1068,16 @@ main {
   letter-spacing: .12em;
   padding: 1rem;
   text-transform: uppercase;
+}
+.story-image-placeholder .placeholder-logo {
+  aspect-ratio: 1;
+  border-radius: 14%;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 45%);
+  left: 50%;
+  position: absolute;
+  top: 45%;
+  transform: translate(-50%, -50%);
+  width: clamp(3rem, 18%, 6.5rem);
 }
 .lead-story h2 {
   font-size: clamp(2rem, 4vw, 3.25rem);

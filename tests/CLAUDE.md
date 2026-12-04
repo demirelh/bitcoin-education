@@ -55,6 +55,12 @@ job lifecycle tests, with every stage dependency mocked and the job awaited.
 - `test_failover_*.py` — control-plane auth, mode/health policy, lease CAS,
   fencing, reconciliation, pipeline gating and dashboard proxy tests
 - `test_tts_no_cache.py` — fresh synthesis regression coverage
+- `test_phase8_publish_gate.py` — publish honors artifact-bound QA approval for
+  open critical findings; pending/rejected, wrong-stage and stale gate/narration
+  approvals still block, and publishing never rewrites the QA audit
+- `test_youtube_studio_service.py` — subtitle file-type confirmation uses the
+  scoped primary button; optional failures cancel the nested dialog before
+  closing the editor, and cleanup errors propagate without bypassing overlays
 - `test_pexels_service.py` / `test_image_generator.py` — bounded Pexels search
   transport retries and Flux quota-lock fallback: one search timeout recovers;
   exhausted retries report the terminal Pexels network error, not Flux billing.

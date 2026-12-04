@@ -1,8 +1,8 @@
 """Phase 8 requirement E: hardened publish gate for auto_publish=False profiles.
 
-A news profile with auto_publish=False must require QA GREEN, no unresolved critical
-findings, a current approved-narration hash, a validated render, budget, and an
-explicit artifact-bound final-publish approval. Intermediate (RG3) render
+A news profile with auto_publish=False must require QA GREEN or artifact-bound QA
+approval covering open critical findings, current approved narration, a validated
+render, budget, and an explicit artifact-bound final-publish approval. Intermediate (RG3) render
 approval must never be sufficient.
 """
 
@@ -278,6 +278,62 @@ def test_publish_blocks_on_unresolved_critical_finding(db_session, settings):
     _approve_publish_review(db_session, settings)
     with pytest.raises(ValueError, match="safety checks failed"):
         publish_video(db_session, "ep_news", settings)
+
+
+def test_publish_honors_critical_findings_qa_approval(db_session, settings):
+    from btcedu.core.qa_reviewer import gate_review_artifacts
+    from btcedu.core.reviewer import approve_stage_for_artifacts
+
+    episode = _setup(db_session, settings, decision="red", critical=True)
+    gate_path = Path(settings.outputs_dir) / episode.episode_id / "translation_quality_gate.json"
+    gate = json.loads(gate_path.read_text())
+    gate["narration_sha256"] = None
+    gate_path.write_text(json.dumps(gate), encoding="utf-8")
+    approve_stage_for_artifacts(
+        db_session,
+        episode.episode_id,
+        "translation_qa",
+        gate_review_artifacts(settings, episode.episode_id),
+        notes="auto-adjudicated (hold): profile block_on_hold=false",
+    )
+    _approve_publish_review(db_session, settings)
+
+    result = publish_video(db_session, episode.episode_id, settings)
+
+    assert result.dry_run is True
+    assert result.error is None
+    assert json.loads(gate_path.read_text()) == gate
+
+
+@pytest.mark.parametrize(
+    "invalid_approval",
+    ["pending", "rejected", "wrong_stage", "changed_gate", "changed_narration"],
+)
+def test_critical_findings_require_current_qa_approval(db_session, settings, invalid_approval):
+    from btcedu.core.publisher import _check_no_critical_findings
+    from btcedu.core.qa_reviewer import gate_review_artifacts
+    from btcedu.core.reviewer import approve_stage_for_artifacts, create_review_task
+
+    episode = _setup(db_session, settings, decision="red", critical=True)
+    artifacts = gate_review_artifacts(settings, episode.episode_id)
+    stage = "adapt" if invalid_approval == "wrong_stage" else "translation_qa"
+    if invalid_approval == "pending":
+        create_review_task(db_session, episode.episode_id, stage, artifacts)
+    else:
+        task = approve_stage_for_artifacts(
+            db_session, episode.episode_id, stage, artifacts, notes="QA reviewed"
+        )
+        if invalid_approval == "rejected":
+            task.status = ReviewStatus.REJECTED.value
+            db_session.commit()
+        elif invalid_approval in {"changed_gate", "changed_narration"}:
+            path = Path(artifacts[0 if invalid_approval == "changed_gate" else 1])
+            path.write_text(path.read_text() + "\n", encoding="utf-8")
+
+    check = _check_no_critical_findings(db_session, settings, episode)
+
+    assert not check.passed
+    assert check.message == "1 unresolved critical QA finding(s)"
 
 
 def test_publish_blocks_on_narration_hash_mismatch(db_session, settings):

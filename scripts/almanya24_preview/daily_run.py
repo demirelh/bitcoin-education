@@ -168,9 +168,11 @@ def make_drafter(session):
         from btcedu.core.editorial.media_collection import (
             CollectionCommonsProvider,
             WikidataPortraitLookup,
+            media_usage,
             requirement_for,
             select_entry,
         )
+        from btcedu.core.media_library import MediaLibrary, library_root
 
         # A search that failed on an earlier night left its operation blocked.
         # Clearing only the demonstrably effect-free ones keeps the guard on
@@ -187,6 +189,7 @@ def make_drafter(session):
             [(selected.story.headline_de, 3), (selected.story.text_de, 1)],
             lookup,
             exclude=[selected.story.reporter or ""],
+            symbolic=True,
         )
         requirement = requirement_for(entry) if entry is not None else None
         kwargs = dict(
@@ -198,7 +201,10 @@ def make_drafter(session):
             search_provider=FreeNewsSearchProvider(fetcher),
             fetcher=fetcher,
             media_provider=CollectionCommonsProvider(
-                fetcher, extra=(entry,) if entry is not None else ()
+                fetcher,
+                extra=(entry,) if entry is not None else (),
+                library=MediaLibrary(library_root(settings)),
+                usage=media_usage(session),
             ),
             media_requirement=requirement,
             provider_name=PROVIDER,

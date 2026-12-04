@@ -99,7 +99,10 @@ Each v2 stage module follows the same pattern:
   optional parallel parts (`tts.parallel_takes`) with order-independent output
   and cost reservation before each provider call
 - `publisher.py` — upload safety checks, timeline-based chapters and
-  test/production target separation. Successful PublishJobs are idempotent per
+  test/production target separation. A current artifact-bound `translation_qa`
+  approval covers a non-green gate and its open critical findings without
+  rewriting their lifecycle statuses; gate/narration edits invalidate approval.
+  Successful PublishJobs are idempotent per
   target; test uploads stay private/independent, while production persists the
   YouTube ID before fallible central reconciliation. An `UPLOADING` job without
   an ID is reconciliation-required and blocks automatic retry.

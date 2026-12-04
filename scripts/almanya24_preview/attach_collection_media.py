@@ -5,7 +5,8 @@ the matching collection picture to each one that has none, through the same
 rights check and storage as drafting, then rebuilds the development site. No
 model is called; the only network traffic is the Commons lookup and download.
 
-    python -m scripts.almanya24_preview.attach_collection_media [--dry-run]
+    NEWSROOM_DEV_AUTO_RELEASE=true python -m scripts.almanya24_preview.attach_collection_media
+    python -m scripts.almanya24_preview.attach_collection_media --dry-run
 """
 
 from __future__ import annotations
@@ -25,9 +26,12 @@ from btcedu.core.editorial.media import (
 from btcedu.core.editorial.media_collection import (
     CollectionCommonsProvider,
     WikidataPortraitLookup,
+    match_collection,
+    media_usage,
     requirement_for,
     select_entry,
 )
+from btcedu.core.media_library import MediaLibrary, library_root
 from btcedu.models.article import ArticleParagraph, ArticleStatus
 from btcedu.models.editorial import EditorialRevision, SourceRevision, TopicSource
 from btcedu.services.document_fetcher import DocumentFetcher
@@ -66,10 +70,15 @@ def main(argv: list[str] | None = None) -> int:
 
     paths = DailyPaths(data_dir=args.data_dir or data_root())
     settings = settings_factory(paths)
+    if not args.dry_run and not settings.newsroom_dev_auto_release:
+        # The rebuild would drop every unapproved draft from the live preview.
+        logger.error("Set NEWSROOM_DEV_AUTO_RELEASE=true as almanya24-daily.service does")
+        return 2
     session = _session_for(settings)
     fetcher = DocumentFetcher.from_settings(settings)
     lookup = WikidataPortraitLookup(fetcher, learned_collection_path(settings))
     store = MediaBlobStore.from_settings(settings)
+    library = MediaLibrary(library_root(settings))
     attached = 0
     try:
         with RunLock(paths.lock):
@@ -90,16 +99,19 @@ def main(argv: list[str] | None = None) -> int:
                     .filter(TopicSource.topic_id == revision.topic_id)
                     .all()
                 )
-                entry = select_entry(
-                    [
-                        (article.title, 3),
-                        *((source.title, 3) for source in sources),
-                        (article.lede, 2),
-                        (body, 1),
-                        *((source.source_text, 1) for source in sources),
-                    ],
-                    lookup,
-                )
+                fields = [
+                    (article.title, 3),
+                    *((source.title, 3) for source in sources),
+                    (article.lede, 2),
+                    (body, 1),
+                    *((source.source_text, 1) for source in sources),
+                ]
+                entry = select_entry(fields, lookup, symbolic=True)
+                prominent = [field for field in fields if field[1] >= 2]
+                if entry is not None and match_collection(prominent, extra=(entry,)) != entry:
+                    # Named only in passing: Trump once illustrated protests in Tirana.
+                    logger.info("Only a passing mention of %s: %s", entry.key, article.title)
+                    entry = None
                 if entry is None:
                     logger.info("No collection match: %s", article.title)
                     continue
@@ -110,7 +122,9 @@ def main(argv: list[str] | None = None) -> int:
                     session,
                     editorial_revision=revision,
                     requirement=requirement_for(entry),
-                    provider=CollectionCommonsProvider(fetcher, extra=(entry,)),
+                    provider=CollectionCommonsProvider(
+                        fetcher, extra=(entry,), library=library, usage=media_usage(session)
+                    ),
                     fetcher=fetcher,
                     blob_store=store,
                     decided_by="auto:collection",

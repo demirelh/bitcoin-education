@@ -166,6 +166,11 @@ türkische YouTube-Videos umwandeln.
   der freigegebenen türkischen Narration. Chapterize darf den Text nur in
   Kapitel zerlegen und technisch normalisieren; jede inhaltliche Abweichung
   erzeugt einen Fehler und blockiert die weitere Produktion.
+- **QA-Freigabe beim Publish:** Eine aktuelle, artefaktgebundene
+  `translation_qa`-Freigabe gilt sowohl für ein nicht-grünes Gate als auch für
+  dessen offene kritische Findings. Die Findings bleiben im Audit unverändert.
+  Änderungen an Gate oder Narration entwerten die Freigabe; eine Render- oder
+  Publish-Freigabe allein ersetzt sie nicht.
 - **QA-Feedback-Loop:** Die QA-Findings von Stage 12 werden beim nächsten Lauf in
   translate/adapt als Korrekturvorgabe injiziert → iterative Selbstkorrektur.
   Auslösbar über zwei Buttons im QA-Reiter der Web-UI

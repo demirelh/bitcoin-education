@@ -335,9 +335,11 @@ def _check_qa_gate(session: Session, episode: Episode, settings: Settings) -> Sa
     )
 
 
-def _check_no_critical_findings(settings: Settings, episode: Episode) -> SafetyCheck:
-    """Check 6: No unresolved (open) critical QA findings."""
-    from btcedu.core.qa_reviewer import load_quality_gate
+def _check_no_critical_findings(
+    session: Session, settings: Settings, episode: Episode
+) -> SafetyCheck:
+    """Check 6: Open critical QA findings require artifact-bound QA approval."""
+    from btcedu.core.qa_reviewer import gate_review_artifacts, load_quality_gate
 
     gate = load_quality_gate(settings, episode.episode_id)
     if gate is None:
@@ -353,6 +355,18 @@ def _check_no_critical_findings(settings: Settings, episode: Episode) -> SafetyC
         if f.get("severity") == "critical" and (f.get("status") or "open") == "open"
     ]
     if open_critical:
+        from btcedu.core.reviewer import has_approved_review_for_artifacts
+
+        artifacts = gate_review_artifacts(settings, episode.episode_id)
+        if has_approved_review_for_artifacts(
+            session, episode.episode_id, "translation_qa", artifacts
+        ):
+            return SafetyCheck(
+                "no_critical_findings",
+                True,
+                f"{len(open_critical)} critical QA finding(s) covered by "
+                "artifact-bound translation_qa review",
+            )
         return SafetyCheck(
             "no_critical_findings",
             False,
@@ -596,7 +610,7 @@ def _run_all_safety_checks(
             _check_artifact_integrity(session, episode, settings),
             *checks[:2],
             _check_qa_gate(session, episode, settings),
-            _check_no_critical_findings(settings, episode),
+            _check_no_critical_findings(session, settings, episode),
             _check_narration_current(session, settings, episode),
             *checks[2:],
         ]

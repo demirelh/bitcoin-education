@@ -49,6 +49,8 @@ class CollectionEntry:
     caption_tr: str = ""
     #: When set, at least one of these must also occur somewhere in the story.
     requires: tuple[str, ...] = ()
+    #: Only matched in a story's headline or lede (fields weighted 2 or more).
+    prominent: bool = False
 
     @property
     def role(self) -> MediaRole:
@@ -226,6 +228,104 @@ COLLECTION: tuple[CollectionEntry, ...] = (
        ("galleria", "galeria", "kaufhof", "karstadt"), "Galeria mağazası"),
 )
 
+
+def _s(key, label, kind, file, aliases, caption, requires=()):
+    return CollectionEntry(
+        key, label, kind, file, tuple(aliases), caption, tuple(requires), prominent=True
+    )
+
+
+#: Generic symbolic pictures for the newsroom only (``select_entry(symbolic=True)``):
+#: a topic word in the headline or lede, never one deep in the body.
+TOPIC_SYMBOLS: tuple[CollectionEntry, ...] = (
+    _s("sym_retail", "Black Friday", "topic", "Black Friday 2015 Cerdanyola.jpg",
+       ("black friday", "cyber monday", "einzelhandel*", "perakende*"),
+       "Mağaza vitrininde indirim afişleri"),
+    _s("sym_it_security", "HTTPS", "topic", "Https Browser (66747481).jpeg",
+       ("sicherheitslücke*", "güvenlik açığı*", "cyberangriff*", "hackerangriff*",
+        "siber saldırı*", "hacker*", "bsi", "php", "datenleck*", "veri sızıntı*"),
+       "Tarayıcıda şifreli bağlantı simgesi"),
+    _s("sym_union", "IG Metall Warnstreik", "topic",
+       "Witten - IG Metall Warnstreik 2012 08 ies.JPG",
+       ("ig metall", "warnstreik*", "tarifverhandlung*", "tarifeinigung*", "tarifabschluss*",
+        "tarifstreit*", "toplu sözleşme*", "grev*", "sendika*", "gewerkschaft*"),
+       "IG Metall uyarı grevi, Witten"),
+    _s("sym_car_factory", "Ford", "topic", "Besuch bei Ford in Köln.jpg",
+       ("autoindustrie*", "autobauer*", "automobilindustrie*", "autowerk*", "otomotiv*",
+        "otomobil sektör*", "otomobil fabrika*", "ford", "volkswagen", "vw", "mercedes",
+        "mercedes-benz", "bmw", "tesla"),
+       "Otomobil fabrikasında üretim hattı"),
+    _s("sym_court", "Voorzittershamer", "topic", "Voorzittershamer.jpg",
+       ("prozess", "prozessauftakt", "gericht*", "landgericht*", "urteil*", "angeklagt*",
+        "mahkeme*", "dava*", "sanık*", "hapis cezası*", "ömür boyu hapis*", "yargılan*"),
+       "Hakim tokmağı"),
+    _s("sym_bverfg", "Bundesverfassungsgericht", "place", "Bundesverfassungsgericht.jpg",
+       ("bundesverfassungsgericht*", "federal anayasa mahkemesi"),
+       "Federal Anayasa Mahkemesi, Karlsruhe"),
+    _s("sym_eu_commission", "Berlaymont", "place",
+       "Bruxelles - Commission Européenne Berlaymont (23191436909).jpg",
+       ("eu-kommission", "europäische kommission", "ab komisyonu", "avrupa komisyonu"),
+       "Avrupa Komisyonu binası, Brüksel"),
+    _s("sym_eugh", "European Court of Justice", "place",
+       "European Court of Justice (ECJ) in Luxembourg with flags 0017 (1674479483).jpg",
+       ("eugh", "europäischer gerichtshof", "europäischen gerichtshof", "ab adalet divanı",
+        "avrupa birliği adalet divanı"),
+       "AB Adalet Divanı, Lüksemburg"),
+    _s("sym_eu_parliament", "European Parliament", "place",
+       "European Parliament Strasbourg Hemicycle - Diliff.jpg",
+       ("europaparlament*", "eu-parlament*", "europäische parlament*", "europäischen parlament*",
+        "ab parlamentosu", "avrupa parlamentosu"),
+       "Avrupa Parlamentosu genel kurul salonu, Strazburg"),
+    _s("sym_bundesrat", "Bundesrat", "place", "Bundesrat Gebäude, Berlin, Leipziger Strasse.jpg",
+       ("bundesrat*", "federal konsey*"),
+       "Federal Konsey (Bundesrat) binası, Berlin",
+       requires=("länder", "bundesländer", "eyalet*", "deutschland", "almanya")),
+    _s("sym_stock_exchange", "Frankfurt Stock Exchange", "topic", "Frankfurt Stock Exchange.jpg",
+       ("börse*", "aktie*", "aktienkurs*", "dax", "borsa*", "hissesi", "hisseler*",
+        "hisse senedi*"),
+       "Frankfurt Borsası işlem salonu"),
+    _s("sym_winter", "Winter", "topic", "J39 210 Fritz-Siemon-Straße 17–23, Winter 2021.jpg",
+       ("glätte", "glatteis", "schneefall*", "schneechaos", "wintereinbruch", "buzlanma*",
+        "kar yağış*", "kar ve buz*"),
+       "Karla kaplı bir cadde"),
+    _s("sym_football", "soccer ball", "topic",
+       "Adidas soccer ball on a grass pitch (Unsplash).jpg",
+       ("bundesliga*", "fußball*", "futbol*", "nationalmannschaft", "milli takım*", "dfb",
+        "champions league", "şampiyonlar ligi", "uluslar ligi", "nations league"),
+       "Çimde bir futbol topu"),
+    _s("sym_police", "Polizei", "topic", "VW Passat Polizei Norderney.jpg",
+       ("polizei*", "polis*", "razzia*", "festnahme*", "festgenommen", "gözaltı*"),
+       "Alman polisine ait bir devriye aracı"),
+    _s("sym_labour", "Agentur für Arbeit", "topic",
+       "Agentur für Arbeit, jobcenter im Landkreis Celle, Logos und Embleme am Gebäude "
+       "Georg-Wilhelm-Straße 14 in 29223 Celle.jpg",
+       ("arbeitslos*", "arbeitsagentur", "bundesagentur für arbeit", "jobcenter", "bürgergeld",
+        "arbeitsmarkt*", "işsiz*", "iş ajansı", "iş piyasası*"),
+       "Federal İş Ajansı (Agentur für Arbeit) tabelası"),
+    _s("sym_autobahn", "Autobahn", "topic",
+       "Dülmen, Autobahn 43, ehemaliger Notlandeplatz -- 2019 -- 2735.jpg",
+       ("autobahn*", "otoyol*", "maut*", "geçiş ücreti*"),
+       "Almanya'da bir otoyol"),
+    _s("sym_power", "power lines", "topic",
+       "Romania-Transilvania-High-voltage traction power lines-02ASD.jpg",
+       ("strompreis*", "stromsteuer*", "stromnetz*", "elektrik vergisi*", "elektrik fiyat*",
+        "ökostrom*", "erneuerbare energie*", "yenilenebilir enerji*", "energiewende",
+        "enerji fiyat*"),
+       "Yüksek gerilim hattı"),
+    _s("sym_money", "Euro", "topic",
+       "Euro-Geld auf Scheinen und Banknoten - 1 Euro Fokus mit Stapel.jpg",
+       ("bundeshaushalt*", "haushaltsentwurf*", "haushaltsausschuss*", "bütçe*", "schulden*",
+        "borç*", "inflation*", "enflasyon*"),
+       "Euro banknot ve madeni paralar"),
+    _s("sym_bundeswehr", "Bundeswehr", "topic", "TPz Fuchs Fliegerhorst Büchel.jpg",
+       ("bundeswehr", "wehrpflicht", "wehrdienst", "zorunlu askerlik", "alman ordusu"),
+       "Bundeswehr'e ait zırhlı araç"),
+    _s("sym_ai", "data center", "topic", "BalticServers data center.jpg",
+       ("künstliche intelligenz", "ki-*", "yapay zek*", "rechenzentr*", "veri merkez*",
+        "nvidia", "çip*", "chiphersteller*"),
+       "Bir veri merkezinde sunucular"),
+)
+
 #: Persons outrank places and topics at the same position: a story about a
 #: politician gets the politician, not the building they spoke in.
 _KIND_WEIGHT = {"person": 2, "place": 1, "topic": 1}
@@ -270,6 +370,8 @@ def match_collection(
         if requires and not any(p.search(everything) for p in requires):
             continue
         for text, weight in texts:
+            if entry.prominent and weight < 2:
+                continue
             positions = [m.start() for p in aliases if (m := p.search(text))]
             if not positions:
                 continue
@@ -402,6 +504,7 @@ class WikidataPortraitLookup:
         *,
         api_url: str = WIKIDATA_API_URL,
         max_lookups: int = 6,
+        max_place_lookups: int = 4,
         pause_seconds: float = 1.0,
         now=lambda: datetime.now(UTC),
         sleep=time.sleep,
@@ -410,10 +513,12 @@ class WikidataPortraitLookup:
         self.cache_path = Path(cache_path)
         self.api_url = api_url
         self.max_lookups = max_lookups
+        self.max_place_lookups = max_place_lookups
         self.pause_seconds = pause_seconds
         self.now = now
         self.sleep = sleep
         self._remaining = max_lookups
+        self._places_remaining = max_place_lookups
         try:
             self._cache: dict = json.loads(self.cache_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -421,6 +526,25 @@ class WikidataPortraitLookup:
 
     def reset_budget(self) -> None:
         self._remaining = self.max_lookups
+        self._places_remaining = self.max_place_lookups
+
+    def place(self, name: str) -> dict | None:
+        """The town or region Wikidata knows by exactly *name*, with its photo."""
+        key = f"place:{normalize(name)}"
+        row = self._cache.get(key)
+        if row is not None and self.now() - datetime.fromisoformat(row["checked_at"]) < _CACHE_TTL:
+            return row["place"]
+        if self._places_remaining <= 0:
+            return row["place"] if row else None
+        self._places_remaining -= 1
+        try:
+            found = self._resolve_place(name)
+        except Exception as exc:  # noqa: BLE001 - a failed lookup means no picture
+            logger.warning("Wikidata place lookup for %r failed: %s", name, exc)
+            return row["place"] if row else None
+        self._cache[key] = {"place": found, "checked_at": self.now().isoformat()}
+        self._save()
+        return found
 
     def candidates(self, name: str) -> list[dict]:
         key = normalize(name)
@@ -504,6 +628,54 @@ class WikidataPortraitLookup:
             )
         return people
 
+    def _resolve_place(self, name: str) -> dict | None:
+        wanted = normalize(name)
+        found = self._get(
+            {
+                "action": "wbsearchentities",
+                "search": name,
+                "language": "de",
+                "uselang": "de",
+                "type": "item",
+                "limit": "5",
+                "format": "json",
+            }
+        ).get("search", [])
+        # Only the most prominent item of that name: a surname that is also a
+        # village must not turn a politician's story into a village photo.
+        row = None
+        for item in found:
+            matched = normalize(item.get("match", {}).get("text", ""))
+            if wanted in {normalize(item.get("label", "")), matched}:
+                row = item
+                break
+        if row is None:
+            return None
+        qid = row["id"]
+
+        # Per property: a country's full entity is larger than the fetch limit.
+        def values(prop: str) -> list:
+            claims = self._get(
+                {"action": "wbgetclaims", "entity": qid, "property": prop, "format": "json"}
+            ).get("claims", {})
+            return [
+                claim.get("mainsnak", {}).get("datavalue", {}).get("value")
+                for claim in claims.get(prop, [])
+            ]
+
+        # Countries (ISO code) are too broad for one symbolic photo.
+        if values("P297") or not values("P625"):
+            return None
+        population = max(
+            (abs(float((v or {}).get("amount", 0) or 0)) for v in values("P1082")), default=0
+        )
+        if population < _MIN_PLACE_POPULATION:
+            return None
+        file_name = next((v for v in values("P18") if isinstance(v, str)), "")
+        if not file_name.lower().endswith(_IMAGE_FILE):
+            return None
+        return {"qid": qid, "label": row.get("label") or name, "file": file_name}
+
     def _save(self) -> None:
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.cache_path.with_suffix(self.cache_path.suffix + ".tmp")
@@ -512,6 +684,33 @@ class WikidataPortraitLookup:
             encoding="utf-8",
         )
         temporary.replace(self.cache_path)
+
+
+#: Smaller places share their names with surnames too often.
+_MIN_PLACE_POPULATION = 20_000
+
+
+def place_names(text: str) -> list[str]:
+    """Capitalised words that could name a town or region; Wikidata decides."""
+    names: list[str] = []
+    for match in _WORD.finditer(text or ""):
+        word = match.group(0).split("'")[0].rstrip("-")
+        if len(word) < 3 or not word[:1].isupper() or word.lower() in _NOT_A_FIRST_NAME:
+            continue
+        if word not in names:
+            names.append(word)
+    return names
+
+
+def _learned_place_entry(place: dict) -> CollectionEntry:
+    return CollectionEntry(
+        key=f"wikidata:{place['qid']}",
+        label=place["label"],
+        kind="place",
+        commons_file=place["file"],
+        aliases=(normalize(place["label"]),),
+        caption_tr=place["label"],
+    )
 
 
 def _learned_entry(person: dict) -> CollectionEntry:
@@ -530,6 +729,7 @@ def select_entry(
     lookup: WikidataPortraitLookup | None = None,
     *,
     exclude: Sequence[str] = (),
+    symbolic: bool = False,
 ) -> CollectionEntry | None:
     """Best picture for a story: the collection first, then people it names.
 
@@ -537,8 +737,12 @@ def select_entry(
     has a portrait *and* a description that fits the story. Two namesakes, or
     one whose description has nothing to do with the story, mean no picture:
     the wrong face is worse than none.
+
+    With *symbolic*, the generic :data:`TOPIC_SYMBOLS` take part, and a story
+    nothing else matched gets a photo of a town or region its headline names.
     """
-    entry = match_collection(fields)
+    symbols = TOPIC_SYMBOLS if symbolic else ()
+    entry = match_collection(fields, extra=symbols)
     if lookup is None or (entry is not None and entry.kind == "person"):
         return entry
     context = normalize(" ".join(text or "" for text, _ in fields))
@@ -554,7 +758,42 @@ def select_entry(
             fitting = [p for p in lookup.candidates(name) if fits_context(p["terms"], context)]
             if len(fitting) == 1:
                 learned.append(_learned_entry(fitting[0]))
-    return match_collection(fields, extra=learned) if learned else entry
+    result = match_collection(fields, extra=(*symbols, *learned)) if learned else entry
+    if result is None and symbolic:
+        result = _headline_place(fields, lookup, known)
+    return result
+
+
+def _headline_place(
+    fields: Sequence[tuple[str, int]], lookup: WikidataPortraitLookup, known: set[str]
+) -> CollectionEntry | None:
+    top = max((weight for _, weight in fields), default=0)
+    for text, weight in fields:
+        if weight != top:
+            continue
+        for name in place_names(text):
+            if normalize(name) in known:
+                continue
+            place = lookup.place(name)
+            if place is not None:
+                return _learned_place_entry(place)
+    return None
+
+
+def media_usage(session) -> dict[str, int]:
+    """How many approved newsroom pictures use each catalogue file."""
+    from sqlalchemy import func
+
+    from btcedu.models.media_rights import MediaSourceOffer, MediaUseDecision, MediaUseStatus
+
+    rows = (
+        session.query(MediaSourceOffer.offer_key, func.count(MediaUseDecision.id))
+        .join(MediaUseDecision, MediaUseDecision.media_source_offer_id == MediaSourceOffer.id)
+        .filter(MediaUseDecision.status == MediaUseStatus.APPROVED.value)
+        .group_by(MediaSourceOffer.offer_key)
+        .all()
+    )
+    return {key: count for key, count in rows}
 
 
 # Not a photograph of the person, or a photograph of something about them.
@@ -753,19 +992,65 @@ def depicted_photos(
     return _depicted_cache[entry.key]
 
 
+# A card photo of a meeting or visit suggests an encounter the story never reported.
+_WITH_OTHERS = re.compile(
+    r"(?<!\w)(and|und|with|mit|meets?|meeting|trifft|treffen|bilateral|visit\w*|besuch\w*"
+    r"|encontro|hosts?|talks?|interview\w*|swears|summit|gipfel|participat\w*|attend\w*"
+    r"|together)(?!\w)|&",
+    re.IGNORECASE,
+)
+
+
+def _shows_alone(entry: CollectionEntry, candidate: MediaCandidate) -> bool:
+    title = candidate.title
+    if _WITH_OTHERS.search(title) or title.count(",") >= 2:
+        return False
+    return all(other.key == entry.key for other in persons_named(title))
+
+
 class CollectionCommonsProvider(WikimediaCommonsProvider):
     """Resolves a collection label to its pinned Commons file, never a free search."""
 
     name = "wikimedia_commons_collection"
 
-    def __init__(self, fetcher, *, extra: Sequence[CollectionEntry] = (), **kwargs):
+    def __init__(
+        self,
+        fetcher,
+        *,
+        extra: Sequence[CollectionEntry] = (),
+        library=None,
+        usage: dict[str, int] | None = None,
+        **kwargs,
+    ):
         super().__init__(fetcher, **kwargs)
         self.extra = tuple(extra)
+        #: Local media library and per-file use counts: with both, the least
+        #: used of the entry's cleared photos is offered instead of the pin.
+        self.library = library
+        self.usage = dict(usage or {})
 
     def search(self, query: str, *, limit: int) -> tuple[MediaCandidate, ...]:
-        entry = next((item for item in (*COLLECTION, *self.extra) if item.label == query), None)
+        entry = next(
+            (item for item in (*COLLECTION, *TOPIC_SYMBOLS, *self.extra) if item.label == query),
+            None,
+        )
         if entry is None:
             return ()
+        if self.library is not None and self.library.known(entry.key):
+            pool = [
+                candidate
+                for candidate, _, role in self.library.photos(entry.key)
+                if role == "pinned" or _shows_alone(entry, candidate)
+            ]
+            if pool:
+                # Pinned photo first in the pool, so it wins a tie.
+                order = {candidate.offer_key: i for i, candidate in enumerate(pool)}
+                return (
+                    min(
+                        pool,
+                        key=lambda c: (self.usage.get(c.offer_key, 0), order[c.offer_key]),
+                    ),
+                )
         params = {
             "action": "query",
             "format": "json",

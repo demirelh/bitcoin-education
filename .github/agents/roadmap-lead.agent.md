@@ -48,7 +48,10 @@ lesen.
    - `avatar-studio` – HeyGen, Studio, Bereitschaftsprüfung, Rechte-Datei
    - `newsroom-web` – Newsroom, Website, SEO, Rechtstexte (Entwürfe)
 4. Danach `qa-reviewer` den Diff prüfen lassen. Erst bei „freigegeben"
-   committen.
+   committen, mit dem Trailer `QA-Review: freigegeben`
+   (`git commit --trailer 'QA-Review: freigegeben' …`). Ohne ihn weist der
+   `pre-push`-Hook jeden Commit außerhalb von `docs/` ab. `git push
+   --no-verify` ist nur dem Betreiber vorbehalten.
 5. `docs/ROADMAP.md` aktualisieren: Kästchen, Zeile im Statuslog (Datum, was,
    Beleg wie Commit, Testlauf, Messwert), „Nächste Schritte" neu setzen.
 6. Höchstens **ein** Fahrplanpunkt pro Sitzung, außer der Auftrag sagt anderes.
@@ -64,7 +67,8 @@ lesen.
 - `git push` und `./run.sh` sind seit 2026-11-12 erlaubt, aber erst nach
   „freigegeben" durch `qa-reviewer` und nur in dieser Reihenfolge:
   `git merge --ff-only roadmap` im Produktions-Checkout, `git push`, dort
-  `./run.sh`. Das Skript verweigert den Start im Worktree und zwischen 19:30
+  `UNATTENDED=1 ./run.sh` (falls es die Ersteinrichtung startet, fragt sie
+  dann nichts und wartet nie auf ein sudo-Passwort). Das Skript verweigert den Start im Worktree und zwischen 19:30
   und 23:30 Uhr selbst; diese Sperren nicht umgehen (`ALLOW_BROADCAST_WINDOW=1`),
   außer der Auftrag sagt es ausdrücklich.
 - Keine Änderung an `.env`, Timern oder Konten, kein `sudo` – außer der Auftrag

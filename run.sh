@@ -280,6 +280,24 @@ MSG
     fi
 }
 
+# The pre-push hook refuses commits without QA approval (.githooks/pre-push).
+# Linked as .git/hooks/pre-push, which every worktree shares; a hook someone
+# installed by hand is left alone.
+install_git_hooks() {
+    local hook link="../../.githooks/pre-push"
+    hook="$(git rev-parse --git-common-dir)/hooks/pre-push"
+    if [ -L "${hook}" ] && [ "$(readlink "${hook}")" = "${link}" ]; then
+        return 0
+    fi
+    if [ -e "${hook}" ] || [ -L "${hook}" ]; then
+        log_warn "Existing ${hook} left in place; QA pre-push hook not installed"
+        return 0
+    fi
+    mkdir -p "$(dirname "${hook}")"
+    ln -s "${link}" "${hook}"
+    log_info "Installed QA pre-push hook"
+}
+
 # Main execution
 main() {
     log_info "Starting deployment process..."
@@ -298,6 +316,7 @@ main() {
     # Execute deployment steps
     check_prerequisites
     pull_latest_code
+    install_git_hooks
     install_dependencies
     run_migrations
     restart_services

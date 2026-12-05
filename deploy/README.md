@@ -88,7 +88,7 @@ when nobody can log in: [docs/dashboard-auth.md](../docs/dashboard-auth.md).
 
 | File | Purpose |
 |------|---------|
-| `setup-web.sh` | Interactive setup: installs all systemd services/timers, configures Caddy auth |
+| `setup-web.sh` | Setup: installs all systemd services/timers, configures Caddy auth. Without a terminal (or `UNATTENDED=1`) it skips every prompt, uses `sudo -n` and non-interactive apt, and stops at once if sudo needs a password |
 
 ---
 

@@ -320,15 +320,12 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 ## Nächste Schritte
 
-1. **Agent:** `deploy/setup-web.sh` für den unbeaufsichtigten Lauf absichern
-   (`sudo -n`, `DEBIAN_FRONTEND=noninteractive`) und einen `pre-push`-Hook mit
-   QA-Freigabe einrichten.
-2. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
-3. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
+1. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
+2. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
    „Öffentlich" stellen.
-4. **Du:** Folge 03.12. wartet auf die Adjudikation (hold: Wehrdienst-Zitat) – im Dashboard
+3. **Du:** Folge 03.12. wartet auf die Adjudikation (hold: Wehrdienst-Zitat) – im Dashboard
    prüfen und freigeben oder verwerfen.
-5. **Du/Agent:** Avatar-Pilot (M3) freischalten. Einzige offene Vorbedingung ist die
+4. **Du/Agent:** Avatar-Pilot (M3) freischalten. Einzige offene Vorbedingung ist die
    Rechte-Datei (Du: außerhalb des Repos anlegen inkl. KI-Hinweistext, Vorschlag „Sunucu yapay
    zekâ ile oluşturulmuştur“). Danach, in dieser Reihenfolge:
    1. `anchor.rights.record_file` im Profil auf die Datei setzen.
@@ -351,6 +348,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-05 | `deploy/setup-web.sh` läuft unbeaufsichtigt (ohne Terminal oder `UNATTENDED=1`): keine Eingaben, `sudo -n`, apt mit `DEBIAN_FRONTEND=noninteractive` und begrenzter dpkg-Sperre; ohne sudo ohne Passwort und im Sendefenster bricht es sofort ab. `pre-push`-Hook (`.githooks/pre-push`, von `run.sh` verlinkt): jeder Commit außerhalb `docs/` braucht `QA-Review: freigegeben`. Beleg: 53 Tests (Hook, Sandbox-Lauf, Deploy-Sperren), qa-reviewer freigegeben nach zweiter Runde. Bekannte Grenze: der Trailer ist eine Selbstauskunft, `--no-verify` ist technisch nicht gesperrt |
 | 2026-12-04 | Stotterprüfung auf dem GitHub-Runner (`ab248b1`): erste Folge 04.12. – TTS 201 s statt ≈ 20 min, 28 Prüfungen auf dem Runner, 0 lokal, Release gelöscht, Runner-Lauf 3:18 min erfolgreich. Gesamtlauf 20:32–21:29 (Upload https://youtu.be/4BYjUrKlNok), 2,78 USD. QA: zwei gezielte Nachübersetzungen nach „hold", danach „approve" |
 | 2026-12-04 | Stotterprüfung offline validiert (keine ElevenLabs-Aufrufe): 90 abgenommene Takes aus 5 Folgen und 50 Takes mit eingebautem Stottern aus 3 Folgen, gleiche Transkription wie in Produktion. Neue Regeln: 3 Fehlalarme weniger, keine neue Ablehnung; Treffer 33 statt 32 von 50. Satzanfänge-Prüfung und schnellere Dekodierung gemessen und verworfen (teurer bzw. weniger Treffer). YouTube-API-Antrag zurückgestellt, Upload läuft über die Studio-Skripte |
 | 2026-12-04 | Erste Folgen mit den neuen QA-Regeln: 03.12. – zwei gezielte Nachübersetzungen der bestätigten Befunde (s03, s05), Urteil blieb „hold" (Wehrdienst-Zitat, Reporterbericht als Direktzitat) → Publish-Freigabe angefordert statt Upload. TTS parallel: 1209 s (02.12.) / 1199 s (03.12.) statt 26–28 min, nur 53 s Providerwartezeit |

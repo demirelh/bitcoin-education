@@ -147,6 +147,8 @@ temperatures) must be attributed and excluded from claim validation.
 - Respect existing files and conventions; prefer minimal, targeted edits over
   rewrites or repository-wide modernization.
 - Do not create parallel documentation or new agent-instruction systems.
+- Pushes run `.githooks/pre-push`: every commit outside `docs/` needs the
+  trailer `QA-Review: freigegeben`, set only after `qa-reviewer` approved it.
 
 <!--
 Documentation sync

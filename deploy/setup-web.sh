@@ -38,9 +38,47 @@ key_is_set() {
   [[ -n "$val" && "$val" != "sk-ant-xxx" && "$val" != "sk-xxx" && "$val" != '""' && "$val" != "''" ]]
 }
 
+# Unattended when asked to, or when nobody could answer a prompt (run.sh from
+# a timer or the roadmap autopilot): prompts are skipped, root never waits.
+if [[ "${UNATTENDED:-0}" == "1" || ! -t 0 ]]; then UNATTENDED=1; else UNATTENDED=0; fi
+
+as_root() {
+  if [[ "$UNATTENDED" == "1" ]]; then sudo -n "$@"; else sudo "$@"; fi
+}
+
+# A held dpkg lock or a config-file question must not stall the run. No hard
+# timeout: killing dpkg mid-install leaves it broken for every later apt call.
+apt_get() {
+  as_root env DEBIAN_FRONTEND=noninteractive apt-get -y -q \
+    -o Dpkg::Lock::Timeout=120 \
+    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@"
+}
+
+# ask VAR "Prompt": one line of input, or VAR left empty when unattended.
+ask() {
+  printf -v "$1" '%s' ""
+  [[ "$UNATTENDED" == "1" ]] && return 0
+  echo -n "$2"
+  read -r "${1?}" || true
+}
+
 echo ""
 echo "=== btcedu production setup ==="
 echo ""
+
+if [[ "$UNATTENDED" == "1" ]]; then
+  # Same window as run.sh: replacing units and reloading systemd would hit the broadcast.
+  _now=$(date +%H%M)
+  if (( 10#$_now >= 1930 && 10#$_now <= 2330 )) && [[ "${ALLOW_BROADCAST_WINDOW:-0}" != "1" ]]; then
+    err "Nicht zwischen 19:30 und 23:30 (Sendung) — danach erneut, oder ALLOW_BROADCAST_WINDOW=1"
+    exit 1
+  fi
+  if ! sudo -n true 2>/dev/null; then
+    err "Unbeaufsichtigt nur mit sudo ohne Passwort — interaktiv starten: bash deploy/setup-web.sh"
+    exit 1
+  fi
+  warn "Unbeaufsichtigt: Eingaben werden übersprungen, fehlende Werte stehen in der Zusammenfassung"
+fi
 
 # ═══════════════════════════════════════════════════════════════════
 # 0/7  System-Abhängigkeiten
@@ -52,7 +90,8 @@ if command -v ffmpeg &>/dev/null; then
   ok "ffmpeg $(ffmpeg -version 2>&1 | head -1 | cut -d' ' -f3)"
 else
   warn "ffmpeg wird installiert..."
-  sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+  apt_get update
+  apt_get install ffmpeg
   ok "ffmpeg installiert"
 fi
 
@@ -61,7 +100,7 @@ if command -v sqlite3 &>/dev/null; then
   ok "sqlite3 vorhanden"
 else
   warn "sqlite3 wird installiert..."
-  sudo apt-get install -y -qq sqlite3
+  apt_get install sqlite3
   ok "sqlite3 installiert"
 fi
 
@@ -77,7 +116,7 @@ if [ ${#missing_fonts[@]} -eq 0 ]; then
   ok "Render-Fonts vorhanden (NotoSans, Roboto Condensed)"
 else
   warn "Fonts werden installiert: ${missing_fonts[*]}"
-  sudo apt-get install -y -qq "${missing_fonts[@]}" 2>/dev/null || true
+  apt_get install "${missing_fonts[@]}" 2>/dev/null || true
   fc-cache -f 2>/dev/null || true
   for f in "NotoSans-Bold.ttf" "RobotoCondensed-Bold.ttf"; do
     if fc-list 2>/dev/null | grep -q "$f"; then
@@ -150,8 +189,7 @@ echo ""
 if key_is_set "ANTHROPIC_API_KEY"; then
   ok "ANTHROPIC_API_KEY gesetzt"
 else
-  echo -n "  Anthropic API Key (sk-ant-...): "
-  read -r _key
+  ask _key "  Anthropic API Key (sk-ant-...): "
   if [[ -n "$_key" ]]; then
     set_env_key "ANTHROPIC_API_KEY" "$_key"
     ok "ANTHROPIC_API_KEY gesetzt"
@@ -164,8 +202,7 @@ fi
 if key_is_set "OPENAI_API_KEY"; then
   ok "OPENAI_API_KEY gesetzt"
 else
-  echo -n "  OpenAI API Key (sk-...): "
-  read -r _key
+  ask _key "  OpenAI API Key (sk-...): "
   if [[ -n "$_key" ]]; then
     set_env_key "OPENAI_API_KEY" "$_key"
     ok "OPENAI_API_KEY gesetzt"
@@ -182,8 +219,7 @@ else
   echo "  ElevenLabs (TTS / Sprachausgabe):"
   echo "    → Account: https://elevenlabs.io"
   echo "    → API Key: https://elevenlabs.io/app/settings/api-keys"
-  echo -n "  ElevenLabs API Key: "
-  read -r _key
+  ask _key "  ElevenLabs API Key: "
   if [[ -n "$_key" ]]; then
     set_env_key "ELEVENLABS_API_KEY" "$_key"
     ok "ELEVENLABS_API_KEY gesetzt"
@@ -198,8 +234,7 @@ if key_is_set "ELEVENLABS_VOICE_ID"; then
 else
   echo "    → Voice Library: https://elevenlabs.io/app/voice-library"
   echo "    → Empfehlung: Türkischsprachige Stimme"
-  echo -n "  ElevenLabs Voice ID: "
-  read -r _key
+  ask _key "  ElevenLabs Voice ID: "
   if [[ -n "$_key" ]]; then
     set_env_key "ELEVENLABS_VOICE_ID" "$_key"
     ok "ELEVENLABS_VOICE_ID gesetzt"
@@ -212,8 +247,7 @@ fi
 if key_is_set "PODCAST_YOUTUBE_CHANNEL_ID"; then
   ok "PODCAST_YOUTUBE_CHANNEL_ID gesetzt"
 else
-  echo -n "  YouTube Channel ID des Quell-Podcasts (UC...): "
-  read -r _key
+  ask _key "  YouTube Channel ID des Quell-Podcasts (UC...): "
   if [[ -n "$_key" ]]; then
     set_env_key "PODCAST_YOUTUBE_CHANNEL_ID" "$_key"
     ok "PODCAST_YOUTUBE_CHANNEL_ID gesetzt"
@@ -233,8 +267,7 @@ if [[ -f "$PROJ/data/client_secret.json" ]]; then
   if [[ -f "$PROJ/data/.youtube_credentials.json" ]]; then
     ok "YouTube OAuth Credentials vorhanden"
   else
-    echo -n "  OAuth Token erstellen? (j/N): "
-    read -r _do_auth
+    ask _do_auth "  OAuth Token erstellen? (j/N): "
     if [[ "$_do_auth" =~ ^[jJyY]$ ]]; then
       "$VENV/bin/btcedu" youtube-auth \
         && ok "YouTube OAuth erfolgreich" \
@@ -264,20 +297,20 @@ UNITS=(
     btcedu-media-sync.timer
 )
 for unit in "${UNITS[@]}"; do
-  sudo cp "$DEPLOY/$unit" /etc/systemd/system/
+  as_root cp "$DEPLOY/$unit" /etc/systemd/system/
   ok "$unit"
 done
-sudo systemctl daemon-reload
+as_root systemctl daemon-reload
 ok "systemd reloaded"
 
 # ═══════════════════════════════════════════════════════════════════
 # 5/7  Services & Timers aktivieren
 # ═══════════════════════════════════════════════════════════════════
 echo "[5/7] Services aktivieren..."
-sudo systemctl enable btcedu-web.service
-sudo systemctl enable btcedu-detect.timer
-sudo systemctl enable btcedu-run.timer
-sudo systemctl enable btcedu-media-sync.timer
+as_root systemctl enable btcedu-web.service
+as_root systemctl enable btcedu-detect.timer
+as_root systemctl enable btcedu-run.timer
+as_root systemctl enable btcedu-media-sync.timer
 ok "btcedu-web, btcedu-detect.timer, btcedu-run.timer enabled"
 
 # ═══════════════════════════════════════════════════════════════════
@@ -285,7 +318,9 @@ ok "btcedu-web, btcedu-detect.timer, btcedu-run.timer enabled"
 # ═══════════════════════════════════════════════════════════════════
 echo "[6/7] Caddy Basic Auth..."
 
-if command -v caddy &>/dev/null; then
+if [[ "$UNATTENDED" == "1" ]]; then
+  warn "Caddy Basic Auth übersprungen (unbeaufsichtigt) — interaktiv nachholen"
+elif command -v caddy &>/dev/null; then
   echo "  Passwort für Dashboard (User: pi):"
   read -r -s -p "  Password: " PASSWORD
   echo ""
@@ -317,10 +352,10 @@ fi
 # 7/7  Services starten & Zusammenfassung
 # ═══════════════════════════════════════════════════════════════════
 echo "[7/7] Services starten..."
-sudo systemctl start btcedu-web.service
-sudo systemctl start btcedu-detect.timer
-sudo systemctl start btcedu-run.timer
-sudo systemctl start btcedu-media-sync.timer
+as_root systemctl start btcedu-web.service
+as_root systemctl start btcedu-detect.timer
+as_root systemctl start btcedu-run.timer
+as_root systemctl start btcedu-media-sync.timer
 ok "Alle Services gestartet"
 
 echo ""

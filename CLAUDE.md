@@ -22,12 +22,19 @@ pytest                               # run full test suite
 pytest tests/test_pipeline.py -x -q  # run specific test file
 ruff check btcedu/ tests/            # lint (py312, line-length 100, E/W/F/I/UP)
 ./run.sh                             # production deploy: git pull → pip → migrate → restart
+                                     # (also links the QA pre-push hook, see below)
                                      # (refuses a dirty tree; ALLOW_DIRTY=1 stashes instead)
 btcedu regression-run --from-stage correct --only-stage  # isolated stage replay
 ```
 
 Current collection baseline: **4420 tests** (`pytest --collect-only -q`,
 2026-11-12).
+
+**Pushes need QA approval.** `.githooks/pre-push` (linked by `run.sh`) refuses
+any pushed commit that changes something outside `docs/` unless it carries the
+trailer `QA-Review: freigegeben`, added after `qa-reviewer` answered
+"freigegeben": `git commit --trailer 'QA-Review: freigegeben'`. Only the
+operator may skip a single push with `--no-verify`.
 
 ## Pipeline Architecture
 

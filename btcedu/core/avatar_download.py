@@ -258,6 +258,10 @@ def probe_clip(
         duration = 0.0
 
     pixel_format = str(video.get("pix_fmt") or "").lower()
+    # VP8/VP9 WebM keeps its alpha plane out of band: the pixel format stays
+    # yuv420p and only the stream's alpha_mode tag says the clip is transparent.
+    tags = {str(k).lower(): str(v).lower() for k, v in (video.get("tags") or {}).items()}
+    has_alpha = pixel_format in ALPHA_PIXEL_FORMATS or tags.get("alpha_mode") in ("1", "true")
     return ClipProbe(
         width=int(video.get("width") or 0),
         height=int(video.get("height") or 0),
@@ -266,7 +270,7 @@ def probe_clip(
         container=str(fmt.get("format_name") or "").lower(),
         video_codec=str(video.get("codec_name") or "").lower(),
         pixel_format=pixel_format,
-        has_alpha=pixel_format in ALPHA_PIXEL_FORMATS,
+        has_alpha=has_alpha,
         has_audio=audio is not None,
     )
 

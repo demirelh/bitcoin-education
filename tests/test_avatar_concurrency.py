@@ -862,6 +862,16 @@ class TestClipValidation:
         )
         assert validate_clip(probe, ClipExpectation(output_format="webm", require_alpha=True)) == []
 
+    def test_a_heygen_webm_with_out_of_band_alpha_passes(self, tmp_path):
+        # VP9 keeps alpha in Matroska block additions: yuv420p plus alpha_mode=1.
+        clip = tmp_path / "clip.webm"
+        clip.write_bytes(b"x" * 4096)
+        payload = json.loads(_probe_payload(codec="vp9", pix_fmt="yuv420p", fmt="matroska,webm"))
+        payload["streams"][0]["tags"] = {"alpha_mode": "1"}
+        probe = probe_clip(clip, runner=lambda cmd: FakeProc(json.dumps(payload)))
+        assert probe.has_alpha
+        assert validate_clip(probe, ClipExpectation(output_format="webm", require_alpha=True)) == []
+
     def test_the_wrong_resolution_is_fatal(self, tmp_path):
         clip = tmp_path / "clip.mp4"
         clip.write_bytes(b"x" * 4096)

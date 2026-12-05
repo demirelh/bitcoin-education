@@ -418,8 +418,9 @@ def test_escalation_triggers_for_hallucination(db_session, tmp_path):
     # literal here turns every replacement into a false test failure.
     from btcedu.profiles import get_registry
 
-    assert esc["model"] == (
-        get_registry(settings).get("tagesschau_tr").stage_config["qa"]["escalation"]["model"]
+    assert (
+        esc["model"]
+        == (get_registry(settings).get("tagesschau_tr").stage_config["qa"]["escalation"]["model"])
     )
     assert "suspected_hallucination" in esc["triggered_by"]
 
@@ -1574,3 +1575,68 @@ def test_upheld_repairs_stop_at_the_retry_budget(db_session, tmp_path):
     assert result.status == "success"
     assert load_quality_gate(settings, "ep-gate")["retry_generation"] == 2
     assert adjudication_publish_hold(settings, "ep-gate") is not None
+
+
+# ---------------------------------------------------------------------------
+# A hold whose confirmed errors are never aired does not wait for a person
+# ---------------------------------------------------------------------------
+
+
+def _hold_artifacts(tmp_path, upheld_story="s09", omitted=("s09",)):
+    from types import SimpleNamespace as NS
+
+    out = tmp_path / "outputs" / "ep-h"
+    out.mkdir(parents=True)
+    gate = {
+        "decision": "yellow",
+        "findings": [
+            {"finding_id": "qa-1", "story_id": upheld_story, "severity": "minor"},
+            {"finding_id": "qa-2", "story_id": "s02", "severity": "minor"},
+        ],
+    }
+    gate_path = out / "translation_quality_gate.json"
+    gate_path.write_text(json.dumps(gate), encoding="utf-8")
+    audit = {
+        "verdict": "hold",
+        "reason": "residual error",
+        "gate_sha256": hashlib.sha256(gate_path.read_bytes()).hexdigest(),
+        "finding_decisions": [
+            {"finding_id": "qa-1", "decision": "uphold", "reason": "wrong league term"},
+            {"finding_id": "qa-2", "decision": "dismiss", "reason": "fine"},
+        ],
+    }
+    (out / "gate_adjudication.json").write_text(json.dumps(audit), encoding="utf-8")
+    (out / "script_omissions.json").write_text(
+        json.dumps({"omitted": [{"story_id": s, "decision": "omitted"} for s in omitted]}),
+        encoding="utf-8",
+    )
+    return NS(outputs_dir=str(tmp_path / "outputs"))
+
+
+def test_upheld_story_ids_name_the_stories_with_confirmed_errors(tmp_path):
+    from btcedu.core.qa_reviewer import adjudication_upheld_story_ids
+
+    settings = _hold_artifacts(tmp_path)
+    assert adjudication_upheld_story_ids(settings, "ep-h") == {"s09"}
+
+
+def test_hold_only_on_omitted_stories_does_not_hold_publishing(tmp_path):
+    from btcedu.core.qa_reviewer import adjudication_publish_hold
+
+    settings = _hold_artifacts(tmp_path, omitted=("s01", "s09"))
+    assert adjudication_publish_hold(settings, "ep-h") is None
+
+
+def test_hold_on_an_aired_story_still_holds_publishing(tmp_path):
+    from btcedu.core.qa_reviewer import adjudication_publish_hold
+
+    settings = _hold_artifacts(tmp_path, omitted=("s01",))
+    assert adjudication_publish_hold(settings, "ep-h").startswith("translation adjudication hold")
+
+
+def test_upheld_finding_without_story_cannot_be_cut_out(tmp_path):
+    from btcedu.core.qa_reviewer import adjudication_publish_hold, adjudication_upheld_story_ids
+
+    settings = _hold_artifacts(tmp_path, upheld_story=None, omitted=("s09",))
+    assert adjudication_upheld_story_ids(settings, "ep-h") is None
+    assert adjudication_publish_hold(settings, "ep-h") is not None

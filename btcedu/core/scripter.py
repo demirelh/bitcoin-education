@@ -40,7 +40,7 @@ from btcedu.core.script_qa import (
     run_script_qa,
     write_script_qa,
 )
-from btcedu.core.story_ranking import RankingBudget, rank_stories
+from btcedu.core.story_ranking import RankingBudget, rank_stories, score_story
 from btcedu.models.episode import Episode, EpisodeStatus, PipelineRun, PipelineStage, RunStatus
 from btcedu.models.script_schema import (
     WORDS_PER_MINUTE,
@@ -931,6 +931,42 @@ def _is_current(script_path: Path, provenance_path: Path, input_hash: str) -> bo
     return provenance.get("input_hash") == input_hash
 
 
+QA_EXCLUSION_REASON = "çeviri denetimi: otomatik düzeltilemeyen anlam hatası; yayından çıkarıldı"
+
+
+def _qa_excluded_story_ids(
+    settings: Settings, episode_id: str, source_stories: list[dict[str, Any]]
+) -> list[str]:
+    """Stories whose confirmed translation error survived every automatic repair.
+
+    The broadcast leaves them out instead of waiting for a person. If that would
+    leave nothing to air, nothing is excluded and the publish hold stays.
+    """
+    from btcedu.core.qa_reviewer import adjudication_upheld_story_ids
+
+    upheld = adjudication_upheld_story_ids(settings, episode_id) or set()
+    excluded = sorted(str(s["story_id"]) for s in source_stories if str(s["story_id"]) in upheld)
+    from btcedu.core.story_ranking import _is_meta, _is_weather
+
+    news = {
+        str(s["story_id"])
+        for s in source_stories
+        if _approved_text(s) and not _is_meta(s) and not _is_weather(s)
+    }
+    if excluded and not news - set(excluded):
+        logger.warning(
+            "Not excluding %s from %s: no story would remain", ", ".join(excluded), episode_id
+        )
+        return []
+    if excluded:
+        logger.info(
+            "Leaving out %s from %s: confirmed translation error after repairs",
+            ", ".join(excluded),
+            episode_id,
+        )
+    return excluded
+
+
 def generate_script(
     session: Session,
     episode_id: str,
@@ -999,8 +1035,11 @@ def generate_script(
     _, template_body = registry.load_template(template_file)
     prompt_hash = registry.compute_hash(template_body)
 
+    qa_excluded = _qa_excluded_story_ids(settings, episode_id, source_stories)
+
     input_hash = hashlib.sha256(
-        stories_path.read_bytes()
+        json.dumps(qa_excluded).encode()
+        + stories_path.read_bytes()
         + prompt_hash.encode()
         + json.dumps(config, sort_keys=True, default=str).encode()
         + json.dumps(branding, sort_keys=True, default=str).encode()
@@ -1034,7 +1073,19 @@ def generate_script(
     session.commit()
 
     try:
-        rankings_list = rank_stories(source_stories, budget=budget, overrides=overrides)
+        rankings_list = rank_stories(
+            [s for s in source_stories if str(s["story_id"]) not in qa_excluded],
+            budget=budget,
+            overrides=overrides,
+        )
+        for story in source_stories:
+            if str(story["story_id"]) in qa_excluded:
+                ranking = score_story(story)
+                ranking.priority = StoryPriority.OMIT
+                ranking.reasoning_summary = QA_EXCLUSION_REASON
+                rankings_list.append(ranking)
+        order_index = {str(s["story_id"]): i for i, s in enumerate(source_stories)}
+        rankings_list.sort(key=lambda r: order_index.get(r.story_id, 10**6))
         rankings = {r.story_id: r for r in rankings_list}
         source_by_id = {str(s["story_id"]): s for s in source_stories}
 

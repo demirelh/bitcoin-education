@@ -2056,9 +2056,31 @@ def repair_upheld_findings(
     generation = int(gate.get("retry_generation", 0))
     if generation >= max_retries:
         return None
+    # The adjudicator's reason says what exactly is wrong; hand it to the repair.
+    notes = {
+        d.get("finding_id"): str(d.get("reason") or "").strip()
+        for d in adjudication.finding_decisions
+        if d.get("decision") == "uphold"
+    }
     upheld_gate = {
         **gate,
-        "findings": [f for f in gate.get("findings", []) if f.get("finding_id") in upheld],
+        "findings": [
+            {
+                **f,
+                "required_action": " ".join(
+                    part
+                    for part in (
+                        str(f.get("required_action") or "").strip(),
+                        f"Adjudicator: {notes[f.get('finding_id')]}"
+                        if notes.get(f.get("finding_id"))
+                        else "",
+                    )
+                    if part
+                ),
+            }
+            for f in gate.get("findings", [])
+            if f.get("finding_id") in upheld
+        ],
     }
     cost_before = _cumulative_cost(session, episode) if episode else 0.0
     repaired = apply_targeted_repair(session, episode_id, settings, upheld_gate)
@@ -2372,12 +2394,8 @@ def _quality_gate_sha256(settings: Settings, episode_id: str) -> str:
         return ""
 
 
-def adjudication_publish_hold(settings: Settings, episode_id: str) -> str | None:
-    """Why the automatic verdict on the current gate does not cover an unattended upload.
-
-    With ``block_on_hold: false`` a 'hold' still lets the pipeline run on, but
-    only a clean 'approve' of this very gate may publish without a person.
-    """
+def _current_adjudication(settings: Settings, episode_id: str) -> tuple[dict, dict] | None:
+    """The adjudication audit and gate it covers, or None when it is not about this gate."""
     base = Path(settings.outputs_dir) / episode_id
     try:
         audit = json.loads((base / GATE_ADJUDICATION_ARTIFACT).read_text(encoding="utf-8"))
@@ -2387,13 +2405,76 @@ def adjudication_publish_hold(settings: Settings, episode_id: str) -> str | None
     recorded = audit.get("gate_sha256")
     if recorded and recorded != hashlib.sha256(gate_bytes).hexdigest():
         return None
-    if not recorded:
-        try:
-            if json.loads(gate_bytes).get("decision") == "green":
-                return None
-        except ValueError:
-            pass
+    try:
+        gate = json.loads(gate_bytes)
+    except ValueError:
+        gate = {}
+    if not recorded and gate.get("decision") == "green":
+        return None
+    return audit, gate
+
+
+def adjudication_upheld_story_ids(settings: Settings, episode_id: str) -> set[str] | None:
+    """Stories carrying a finding the current adjudication upheld in a clean 'hold'.
+
+    Those stories still contain a confirmed meaning error after the automatic
+    repairs, so the broadcast script leaves them out. None when there is no such
+    hold, or when an upheld finding belongs to no story (it cannot be cut out).
+    """
+    current = _current_adjudication(settings, episode_id)
+    if current is None:
+        return None
+    audit, gate = current
+    if audit.get("verdict") != "hold" or audit.get("error"):
+        return None
+    upheld = {
+        d.get("finding_id")
+        for d in audit.get("finding_decisions") or []
+        if d.get("decision") == "uphold"
+    }
+    if not upheld:
+        return None
+    story_by_finding = {f.get("finding_id"): f.get("story_id") for f in gate.get("findings") or []}
+    stories = {story_by_finding.get(fid) for fid in upheld}
+    if None in stories or "" in stories:
+        return None
+    return {str(s) for s in stories}
+
+
+def _omitted_story_ids(settings: Settings, episode_id: str) -> set[str]:
+    path = Path(settings.outputs_dir) / episode_id / "script_omissions.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {
+        str(o.get("story_id"))
+        for o in data.get("omitted") or []
+        if o.get("decision") == "omitted" and o.get("story_id")
+    }
+
+
+def adjudication_publish_hold(settings: Settings, episode_id: str) -> str | None:
+    """Why the automatic verdict on the current gate does not cover an unattended upload.
+
+    With ``block_on_hold: false`` a 'hold' still lets the pipeline run on, but
+    only a clean 'approve' of this very gate may publish without a person -- or
+    a 'hold' whose upheld findings all sit in stories the broadcast leaves out,
+    because then the confirmed error is never aired.
+    """
+    current = _current_adjudication(settings, episode_id)
+    if current is None:
+        return None
+    audit, _gate = current
     if audit.get("verdict") == "approve" and not audit.get("error"):
+        return None
+    upheld_stories = adjudication_upheld_story_ids(settings, episode_id)
+    if upheld_stories and upheld_stories <= _omitted_story_ids(settings, episode_id):
+        logger.info(
+            "Adjudication hold for %s only concerns omitted stories %s; not airing them",
+            episode_id,
+            ", ".join(sorted(upheld_stories)),
+        )
         return None
     verdict = audit.get("verdict") or "failed"
     return f"translation adjudication {verdict}: {audit.get('reason') or ''}"[:300]

@@ -1806,3 +1806,25 @@ class TestWeatherWithoutAForecast:
         result = run_script_qa(script, {"s07": self.WITHOUT_FORECAST}, ["s07"], ScriptQAConfig())
         blocking = [f for f in result.findings if f.severity == "error"]
         assert not [f for f in blocking if "s07" in str(f.location or "")]
+
+
+def test_stories_with_confirmed_translation_errors_are_left_out(monkeypatch):
+    from btcedu.core import qa_reviewer, scripter
+
+    stories = [
+        {"story_id": "s01", "text_tr": "a", "category": "politik"},
+        {"story_id": "s02", "text_tr": "b", "category": "sport"},
+    ]
+    monkeypatch.setattr(qa_reviewer, "adjudication_upheld_story_ids", lambda *_: {"s02"})
+    assert scripter._qa_excluded_story_ids(None, "ep", stories) == ["s02"]
+
+
+def test_no_exclusion_when_nothing_would_remain_to_air(monkeypatch):
+    from btcedu.core import qa_reviewer, scripter
+
+    stories = [
+        {"story_id": "s01", "text_tr": "a", "category": "meta"},
+        {"story_id": "s02", "text_tr": "b", "category": "sport"},
+    ]
+    monkeypatch.setattr(qa_reviewer, "adjudication_upheld_story_ids", lambda *_: {"s02"})
+    assert scripter._qa_excluded_story_ids(None, "ep", stories) == []

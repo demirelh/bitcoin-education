@@ -67,6 +67,10 @@ All v2-only stages are guarded in `_run_stage()` — v1 episodes cannot enter v2
 `copilot_cli`). With `block_on_hold: false` the pipeline continues unattended
 and records decisions in `gate_adjudication.json`. Unattended profiles also
 resume episodes that are parked on a pending gate.
+A 'hold' whose upheld findings all belong to stories is resolved without a
+person: the broadcast script leaves those stories out (`script_omissions.json`,
+reason "çeviri denetimi"), and `adjudication_publish_hold` ignores holds that
+only concern omitted stories. Upheld findings without a story keep the hold.
 Publish honors the current artifact-bound `translation_qa` approval for both
 the non-green gate and its open critical findings. Findings remain in the audit;
 changing the gate or narration invalidates that approval.

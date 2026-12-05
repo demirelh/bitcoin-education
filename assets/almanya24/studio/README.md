@@ -4,18 +4,16 @@ This directory holds one *version* of the ALMANYA24 studio: the wall the
 presenter stands in front of, the monitor that carries the evening's topic
 media, the desk in front of her, and the geometry that says where all of it is.
 
-**There is no `manifest.json` here, and that is deliberate.** A
-`manifest.json` in this directory is read by the pipeline as a statement that
-the studio exists, and its files then become part of every tagesschau render
-fingerprint — even with the presenter switched off. Renaming it in would ask
-already approved episodes for a re-render.
+`manifest.json` here tells the pipeline that the studio exists, and its files
+are part of every tagesschau render fingerprint — even with the presenter
+switched off. Changing it (or adding/removing it) therefore asks every rendered
+but unpublished episode for a re-render before it can be uploaded.
 
-The finished studio is therefore shipped as `manifest.candidate.json`: an LED
-wall studio built from one generated studio photo (`src/studio_photo.jpg`) by
-`src/build_studio.py`. The builder writes the medium-shot plate and wall layer,
-the cut-out `plate/world.webp` for the opening camera move, and the candidate
-manifest with every asset's `sha256`. It passes the readiness check. Rename it to
-`manifest.json` only together with switching the presenter on (the pilot).
+The studio is an LED wall studio built from one generated studio photo
+(`src/studio_photo.jpg`) by `src/build_studio.py`. The builder writes the
+medium-shot plate and wall layer, the cut-out `plate/world.webp` for the opening
+camera move, and `manifest.json` with every asset's `sha256`. It passes the
+readiness check and has been active since the presenter pilot (2026-12-05).
 
 ## Making the studio real
 

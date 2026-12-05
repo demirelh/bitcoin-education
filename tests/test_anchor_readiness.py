@@ -647,20 +647,30 @@ class TestOfflineMode:
 
 
 class TestTheRealProfileToday:
-    """Until the pilot is switched on, the honest answer is 'blocked'."""
+    """The shipped profile is complete; only the release record lives off the repo."""
 
-    def test_the_shipped_profile_is_blocked_with_actionable_reasons(self, tmp_path):
+    def test_without_the_release_record_only_the_record_blocks(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
         settings = _settings(tmp_path, anchor_enabled=False)
 
         report = evaluate_readiness("tagesschau_tr", settings, studio_mode="alpha_webm")
 
         assert report.exit_code == EXIT_BLOCKED
-        blocked = {r.check_id for r in report.blocked}
-        assert "config.no_placeholder_looks" not in blocked
-        assert "studio.manifest_present" in blocked
-        assert "rights.record_configured" in blocked
+        assert {r.check_id for r in report.blocked} == {"rights.record_valid"}
         for result in report.blocked:
             assert result.remedy, f"{result.check_id} blocks without telling anyone what to do"
+
+    def test_with_a_valid_release_record_nothing_blocks(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        _rights_record(tmp_path / ".config" / "btcedu" / "anchor-rights.json")
+        settings = _settings(tmp_path, anchor_enabled=False)
+
+        report = evaluate_readiness(
+            "tagesschau_tr", settings, studio_mode="alpha_webm", today=date(2026, 6, 1)
+        )
+
+        assert [r.check_id for r in report.blocked] == []
+        assert report.exit_code == EXIT_WARNINGS
 
     def test_other_profiles_are_not_broken_by_the_checker(self, tmp_path):
         settings = _settings(tmp_path)
@@ -675,6 +685,11 @@ class TestTheRealProfileToday:
 
 class TestTheCommandLine:
     """The exit codes an operator or a CI job will actually branch on."""
+
+    @pytest.fixture(autouse=True)
+    def _no_release_record(self, tmp_path, monkeypatch):
+        # The shipped profile reads ~/.config/btcedu; keep the machine's own out.
+        monkeypatch.setenv("HOME", str(tmp_path))
 
     def _invoke(self, tmp_path, args, **settings_kwargs):
         from click.testing import CliRunner

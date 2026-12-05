@@ -1,4 +1,4 @@
-"""Build the studio layers and manifest.candidate.json from the studio photo.
+"""Build the studio layers and manifest.json from the studio photo.
 
 Run from the repository root after changing ``src/studio_photo.jpg`` or the
 geometry below:  .venv/bin/python assets/almanya24/studio/src/build_studio.py
@@ -212,7 +212,7 @@ def main() -> None:
         },
     }
     text = json.dumps(manifest, indent=2) + "\n"
-    (STUDIO / "manifest.candidate.json").write_text(text, encoding="utf-8")
+    (STUDIO / "manifest.json").write_text(text, encoding="utf-8")
     print(json.dumps({"world": world.size, "wall": wall_box}))
 
 

@@ -320,11 +320,10 @@ class TestReadiness:
 
 
 class TestShippedExample:
-    def test_the_repository_ships_an_example_and_no_production_manifest(self):
+    def test_the_repository_ships_an_example_and_the_production_manifest(self):
         assert EXAMPLE_MANIFEST.exists()
-        # A manifest.json here would tell the pipeline the studio exists. Asset
-        # phase 1 has not happened, so it must not exist.
-        assert not (EXAMPLE_MANIFEST.parent / "manifest.json").exists()
+        # The studio has been active since the presenter pilot (2026-12-05).
+        assert (EXAMPLE_MANIFEST.parent / "manifest.json").exists()
 
     def test_the_example_is_a_valid_manifest(self):
         manifest = load_studio_manifest(EXAMPLE_MANIFEST)
@@ -371,9 +370,7 @@ class TestOtherProfilesAreUntouched:
 
         studio = parse_studio(raw.get("studio"))
         assert studio.asset_dir == "assets/almanya24/studio"
-        # Phase 1 has not happened, so the configured manifest is absent and the
-        # studio fails closed rather than silently compositing into nothing.
-        assert not (EXAMPLE_MANIFEST.parent / studio.manifest).exists()
+        assert (EXAMPLE_MANIFEST.parent / studio.manifest).exists()
 
     def test_loading_a_manifest_never_shells_out(self, monkeypatch):
         import subprocess
@@ -543,17 +540,17 @@ class TestMoves:
 
 
 class TestShippedStudio:
-    CANDIDATE = EXAMPLE_MANIFEST.parent / "manifest.candidate.json"
+    SHIPPED = EXAMPLE_MANIFEST.parent / "manifest.json"
 
-    def test_the_candidate_studio_is_complete_and_ready(self):
-        manifest = load_studio_manifest(self.CANDIDATE)
+    def test_the_shipped_studio_is_complete_and_ready(self):
+        manifest = load_studio_manifest(self.SHIPPED)
 
         assert studio_readiness_problems(manifest) == []
         assert manifest.alpha_mode == "alpha_webm"
         assert "studio_opening_wide" in manifest.moves
 
     def test_its_medium_shot_is_where_the_opening_move_ends(self):
-        manifest = load_studio_manifest(self.CANDIDATE)
+        manifest = load_studio_manifest(self.SHIPPED)
         move = manifest.moves["studio_opening_wide"]
 
         assert (move.end.width, move.end.height) == (manifest.width, manifest.height)

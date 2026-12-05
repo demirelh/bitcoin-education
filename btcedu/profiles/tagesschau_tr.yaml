@@ -339,8 +339,8 @@ stage_config:
       ai_disclosure_required: true
       # The machine-readable release record. It lives outside the repository
       # (see assets/almanya24/rights/README.md) and holds statuses only, never
-      # the contract. Empty until phase 1, which is why readiness blocks.
-      record_file: ""
+      # the contract.
+      record_file: ~/.config/btcedu/anchor-rights.json
       # What the release is checked against: this channel and this territory,
       # not consent "in general".
       channel: almanya24-youtube

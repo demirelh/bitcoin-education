@@ -742,9 +742,7 @@ class TestOpeningLeadIn:
 
         studio = tmp_path / "studio"
         studio.mkdir(parents=True, exist_ok=True)
-        data = json.loads(
-            Path("assets/almanya24/studio/manifest.candidate.json").read_text(encoding="utf-8")
-        )
+        data = json.loads(Path("assets/almanya24/studio/manifest.json").read_text(encoding="utf-8"))
         data["moves"]["studio_opening_wide"]["lead_in"] = lead_in
         if with_manifest:
             (studio / "manifest.json").write_text(json.dumps(data), encoding="utf-8")

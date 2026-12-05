@@ -211,13 +211,26 @@ mehrere Kameras (lebendiger).
   bestehen; KI-Hinweis oben links in jeder Moderationsszene aus `ai_disclosure_text` der
   Rechte-Datei, Render verweigert ohne Text (fail-closed)*
 - [x] **Agent:** `anchor-readiness --online` auf HeyGen v3 umstellen – *02.12.: v3-Endpunkte; bei Web-Bestellung werden die Vorlagenvideos (Front, Seite) geprüft statt Looks; echter Lauf: Schlüssel gültig, beide Vorlagen fertig*
-- [ ] **Du:** Rechte-Datei außerhalb des Repos anlegen, KI-Hinweistext freigeben
-  (Vorschlag: „Sunucu yapay zekâ ile oluşturulmuştur“)
+- [x] **Du:** Rechte-Datei außerhalb des Repos anlegen, KI-Hinweistext freigeben – *05.12.:
+  im Auftrag des Betreibers angelegt (`~/.config/btcedu/anchor-rights.json`, nur für den
+  Pipeline-Nutzer lesbar): Stock-Avatar Shirley, Lizenz zur synthetischen Videoerzeugung über
+  das HeyGen-Abo, Kanal almanya24-youtube, weltweit, gültig bis 05.12.2027, KI-Hinweis
+  „Sunucu yapay zekâ ile oluşturulmuştur.“; Widerruf jederzeit mit `"revoked": true`*
 - [x] **Agent:** Pilot vorbereiten – *02.12.: Platzhalter-Looks entfernt (nur Shirley);
   Folgen mit Moderatorin im Bild werden nie automatisch veröffentlicht, sondern warten auf
   die Publish-Freigabe (normale Sendung weiter automatisch); Bereitschaft: 34 pass, 2 blockiert
   (Rechte-Datei, Studio-Manifest)*
-- [ ] **Agent:** 3 Folgen mit Avatar `unlisted`, Vergleich der Zuschauerbindung mit/ohne Avatar
+- [x] **Agent:** Pilot freischalten – *05.12.: Profil zeigt auf die Rechte-Datei, Studio-Manifest
+  aktiv (ohne `ANCHOR_ENABLED` rendert die Sendung weiter nach Kapiteln), Bereitschaft
+  50 pass / 0 blockiert / 2 gewollte Warnungen (Avatar noch aus; Ziel production `unlisted`).
+  Pilot steuert `~/.config/btcedu/enable-anchor.sh` (Cron 06:00, Protokoll daneben): an, sobald
+  05.12. veröffentlicht ist; aus nach 3 veröffentlichten Avatar-Folgen, spätestens am 12.12.
+  (auch wenn HeyGen jeden Abend scheitert); beides unter der Pipeline-Sperre
+  `data/pipeline.lock` mit Neustart von btcedu-web; gibt am 08.12. auf, falls 05.12. bis
+  dahin nicht online ist. Folge: alle unveröffentlichten Renders (u. a. 01.–03.12.) gelten
+  als veraltet (Studio im Fingerabdruck) und bräuchten `render --force` + Gate 3 – verwerfen*
+- [ ] **Agent:** 3 Folgen mit Avatar `unlisted` (ab 06.12.), Vergleich der Zuschauerbindung
+  mit/ohne Avatar
 
 ### M4 – Pünktlichkeit und Kosten
 
@@ -323,17 +336,15 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 1. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
 2. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
    „Öffentlich" stellen.
-3. **Du:** Folge 03.12. wartet auf die Adjudikation (hold: Wehrdienst-Zitat) – im Dashboard
-   prüfen und freigeben oder verwerfen.
-4. **Du/Agent:** Avatar-Pilot (M3) freischalten. Einzige offene Vorbedingung ist die
-   Rechte-Datei (Du: außerhalb des Repos anlegen inkl. KI-Hinweistext, Vorschlag „Sunucu yapay
-   zekâ ile oluşturulmuştur“). Danach, in dieser Reihenfolge:
-   1. `anchor.rights.record_file` im Profil auf die Datei setzen.
-   2. `assets/almanya24/studio/manifest.candidate.json` → `manifest.json` (ändert den
-      Render-Fingerabdruck; erst nach Veröffentlichung der laufenden Folgen).
-   3. `btcedu anchor-readiness --profile tagesschau_tr --online` muss READY melden.
-   4. `ANCHOR_ENABLED=true` in `.env`; Folgen mit Moderatorin warten auf die Publish-Freigabe
-      und gehen `unlisted` hoch.
+3. **Du:** Offene Publish-Freigaben 25.–29.11. und 03.12. im Dashboard verwerfen – zu alt
+   (29.11. ist längst online), und seit dem Studio-Manifest gelten unveröffentlichte Renders
+   ohnehin als veraltet.
+4. **Agent:** 06.12. morgens prüfen, dass der Cron-Job `ANCHOR_ENABLED=true` gesetzt hat
+   (`~/.config/btcedu/enable-anchor.log`); abends die erste Avatar-Folge begleiten.
+5. **Du (06.–08.12. abends):** je Pilotfolge zuerst die Moderatorin-Clips im Dashboard
+   freigeben, danach den Upload (`unlisted`). Nach der dritten veröffentlichten Folge
+   (spätestens 12.12.) schaltet der Cron-Job den Avatar selbst wieder ab; danach Vergleich der
+   Zuschauerbindung (YouTube Studio).
 
 ## Einordnung älterer Pläne
 
@@ -348,6 +359,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-05 | Avatar-Pilot freigeschaltet (im Auftrag des Betreibers): Rechte-Datei außerhalb des Repos, Profil-Verweis (`~` wird aufgelöst), Studio-Manifest aktiv; `anchor-readiness --online` 50 pass, 0 blockiert, 2 gewollte Warnungen (HeyGen-Web angemeldet, 991 Credits). Ohne `ANCHOR_ENABLED` ignoriert der Renderer die Studioszenen, die Sendung 05.12. rendert wie bisher; unveröffentlichte Renders 01.–03.12. gelten durch das Studio als veraltet. Pilot per Cron-Skript: an nach Veröffentlichung 05.12., aus nach 3 veröffentlichten Avatar-Folgen oder spätestens 12.12., jeweils unter `data/pipeline.lock`. 1160 Tests grün, qa-reviewer freigegeben nach dritter Runde |
 | 2026-12-05 | `deploy/setup-web.sh` läuft unbeaufsichtigt (ohne Terminal oder `UNATTENDED=1`): keine Eingaben, `sudo -n`, apt mit `DEBIAN_FRONTEND=noninteractive` und begrenzter dpkg-Sperre; ohne sudo ohne Passwort und im Sendefenster bricht es sofort ab. `pre-push`-Hook (`.githooks/pre-push`, von `run.sh` verlinkt): jeder Commit außerhalb `docs/` braucht `QA-Review: freigegeben`. Beleg: 53 Tests (Hook, Sandbox-Lauf, Deploy-Sperren), qa-reviewer freigegeben nach zweiter Runde. Bekannte Grenze: der Trailer ist eine Selbstauskunft, `--no-verify` ist technisch nicht gesperrt |
 | 2026-12-04 | Stotterprüfung auf dem GitHub-Runner (`ab248b1`): erste Folge 04.12. – TTS 201 s statt ≈ 20 min, 28 Prüfungen auf dem Runner, 0 lokal, Release gelöscht, Runner-Lauf 3:18 min erfolgreich. Gesamtlauf 20:32–21:29 (Upload https://youtu.be/4BYjUrKlNok), 2,78 USD. QA: zwei gezielte Nachübersetzungen nach „hold", danach „approve" |
 | 2026-12-04 | Stotterprüfung offline validiert (keine ElevenLabs-Aufrufe): 90 abgenommene Takes aus 5 Folgen und 50 Takes mit eingebautem Stottern aus 3 Folgen, gleiche Transkription wie in Produktion. Neue Regeln: 3 Fehlalarme weniger, keine neue Ablehnung; Treffer 33 statt 32 von 50. Satzanfänge-Prüfung und schnellere Dekodierung gemessen und verworfen (teurer bzw. weniger Treffer). YouTube-API-Antrag zurückgestellt, Upload läuft über die Studio-Skripte |

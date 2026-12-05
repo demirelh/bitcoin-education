@@ -222,7 +222,8 @@ def parse_rights_record(data: dict, *, source_path: Path | None = None) -> Right
 
 
 def load_rights_record(path: str | Path) -> RightsRecord:
-    file_path = Path(path)
+    # "~" lets the committed profile name a per-user location without a local path.
+    file_path = Path(path).expanduser()
     if not file_path.is_file():
         raise RightsRecordError(f"Rights record not found: {file_path}")
     try:

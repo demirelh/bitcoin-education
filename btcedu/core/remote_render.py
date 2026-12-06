@@ -141,7 +141,9 @@ def render_settings_snapshot(settings: Settings) -> dict:
     ``github_render_*`` values steer the offload itself and are irrelevant on
     the far side, so they are excluded as well.
     """
-    snapshot = {}
+    # The renderer only uses a studio scene plan while the avatar is switched on;
+    # without the switch the runner renders by chapter and computes another hash.
+    snapshot = {"anchor_enabled": bool(settings.anchor_enabled)}
     for field in sorted(type(settings).model_fields):
         if not field.startswith("render_"):
             continue

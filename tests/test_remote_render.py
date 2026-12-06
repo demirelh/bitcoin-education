@@ -119,7 +119,13 @@ def test_snapshot_never_leaks_credentials():
     snapshot = render_settings_snapshot(settings)
     serialized = json.dumps(snapshot)
     assert "secret" not in serialized
-    assert all(key.startswith("render_") for key in snapshot)
+    assert all(key.startswith("render_") or key == "anchor_enabled" for key in snapshot)
+
+
+def test_snapshot_carries_the_avatar_switch():
+    """Studio scene plans render only with the avatar on; the runner must agree."""
+    assert render_settings_snapshot(Settings(anchor_enabled=True))["anchor_enabled"] is True
+    assert render_settings_snapshot(Settings(anchor_enabled=False))["anchor_enabled"] is False
 
 
 def test_snapshot_excludes_the_mode_itself():
@@ -136,6 +142,7 @@ def test_snapshot_covers_every_setting_in_the_render_fingerprint():
     settings = Settings()
     expected = {f for f in type(settings).model_fields if f.startswith("render_")}
     expected.discard("render_execution_mode")
+    expected.add("anchor_enabled")
     assert set(render_settings_snapshot(settings)) == expected
 
 

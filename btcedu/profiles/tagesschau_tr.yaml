@@ -459,6 +459,10 @@ youtube:
   source_attribution: true
   # AI-produced (translation, voice, graphics): label it on YouTube and in the description.
   synthetic_media: true
+  # Free, deterministic thumbnail: presenter frame from draft.mp4 with the lead
+  # headline (core/news_thumbnail.py). Studio applies it only once the channel
+  # has verified its phone number; until then the upload skips it with a warning.
+  thumbnail: news_frame
   tags: [haberler, almanya, türkçe, almanya24]
 review_gates: {}
 prompt_namespace: tagesschau_tr

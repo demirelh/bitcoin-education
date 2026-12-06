@@ -33,6 +33,12 @@ STUDIO = "https://studio.youtube.com"
 _VIDEO_ID = re.compile(r"(?:youtu\.be/|/video/)([A-Za-z0-9_-]{11})")
 _PERCENT = re.compile(r"\d+\s*%")
 _VISIBILITY = {"private": "PRIVATE", "unlisted": "UNLISTED", "public": "PUBLIC"}
+_THUMB_TIMEOUT_MS = 10_000
+_TRUST_DIALOG = "yt-trust-tiers-wizard-dialog tp-yt-paper-dialog:visible"
+
+
+class _ThumbnailLocked(Exception):
+    """Studio asked for phone verification instead of opening the file picker."""
 
 
 def _desktop_user_agent(chromium_path: str) -> str:
@@ -129,6 +135,7 @@ class YouTubeStudioService:
             context = self._launch(p)
             page = context.new_page()
             file_sent = False
+            thumbnail_set = False
             try:
                 channel = self._channel_id(page)
                 page.goto(
@@ -141,6 +148,7 @@ class YouTubeStudioService:
                 )
                 file_sent = True
                 video_id = self._fill_details(page, req)
+                thumbnail_set = self._set_thumbnail(page, req.thumbnail_path)
                 self._add_subtitles(page, req.subtitle_path)
                 self._wait_for_upload(page, req, progress_callback)
                 self._publish(page, visibility)
@@ -162,14 +170,13 @@ class YouTubeStudioService:
 
         if accepted_callback is not None:
             accepted_callback(video_id)
-        if req.thumbnail_path:
-            logger.info("Studio upload: custom thumbnail not set (API path only)")
         return YouTubeUploadResponse(
             video_id=video_id,
             video_url=f"https://youtu.be/{video_id}",
             status="uploaded",
             privacy_status=req.privacy_status,
             channel_id=channel,
+            thumbnail_set=thumbnail_set if req.thumbnail_path else None,
         )
 
     def _fill_details(self, page, req: YouTubeUploadRequest) -> str:
@@ -205,6 +212,52 @@ class YouTubeStudioService:
     def _choose(page, dropdown: str, item: str) -> None:
         page.locator(f"ytcp-uploads-dialog {dropdown} ytcp-dropdown-trigger").first.click()
         page.locator(item).first.click()
+
+    def _set_thumbnail(
+        self, page, thumbnail_path: Path | None, scope: str = "ytcp-uploads-dialog"
+    ) -> bool:
+        """Set the custom thumbnail on the details step; False when skipped.
+
+        Channels without a verified phone number get a trust-tier dialog instead of
+        the file picker (the button itself looks enabled, and a file put straight
+        into ``input#file-loader`` is silently ignored). The video never depends on
+        the thumbnail, so every failure is a warning with short timeouts.
+        """
+        if not thumbnail_path or not Path(thumbnail_path).exists():
+            return False
+        uploader = page.locator(
+            f"{scope} ytcp-thumbnail-uploader, {scope} ytcp-thumbnails-compact-editor-uploader"
+        ).first
+        trust = page.locator(_TRUST_DIALOG)
+        try:
+            button = uploader.locator("#select-button, button").first
+            with page.expect_file_chooser(timeout=_THUMB_TIMEOUT_MS) as chooser:
+                button.click(timeout=_THUMB_TIMEOUT_MS)
+                # The verification dialog replaces the picker; stop waiting at once.
+                for _ in range(_THUMB_TIMEOUT_MS // 500):
+                    if chooser.is_done():
+                        break
+                    if trust.count():
+                        raise _ThumbnailLocked
+                    page.wait_for_timeout(500)
+            chooser.value.set_files(str(thumbnail_path))
+            uploader.locator(".preview:not([hidden]), #preview-button:visible").first.wait_for(
+                timeout=20_000
+            )
+            logger.info("Studio upload: custom thumbnail set")
+            return True
+        except _ThumbnailLocked:
+            logger.warning(
+                "Studio upload: custom thumbnail skipped - the channel must verify its "
+                "phone number before it may set custom thumbnails"
+            )
+        except Exception as exc:  # the video itself does not depend on the thumbnail
+            logger.warning("Studio upload: custom thumbnail skipped (%s)", exc)
+        # Its backdrop would block the wizard; a failed close propagates (indeterminate).
+        if trust.count():
+            trust.locator("#cancel-button").first.click(timeout=_THUMB_TIMEOUT_MS)
+            trust.first.wait_for(state="hidden", timeout=_THUMB_TIMEOUT_MS)
+        return False
 
     def _add_subtitles(self, page, subtitle_path: Path | None) -> None:
         page.locator("ytcp-uploads-dialog #next-button").click()

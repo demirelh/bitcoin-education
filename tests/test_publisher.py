@@ -1091,3 +1091,89 @@ class TestLoadPersistedMetadata:
         loaded = load_persisted_metadata(news_episode.episode_id, settings)
         assert loaded is not None
         assert loaded["title"] == gen["title"]
+
+
+class TestPublishThumbnail:
+    """``youtube.thumbnail: news_frame`` passes the generated frame thumbnail."""
+
+    @pytest.fixture(autouse=True)
+    def _render_current(self):
+        with patch("btcedu.core.renderer.render_is_current", return_value=(True, "ok")):
+            yield
+
+    def _publish(self, db_session, episode, settings, tmp_path, youtube_overrides):
+        from btcedu.profiles import get_registry
+
+        settings.dry_run = True
+        settings.outputs_dir = str(tmp_path / "outputs")
+        _make_chapters_json(tmp_path, episode.episode_id)
+        real = get_registry(settings).get("bitcoin_podcast")
+        profile = real.model_copy(update={"youtube": {**real.youtube, **youtube_overrides}})
+        registry = MagicMock()
+        registry.get.return_value = profile
+        built = tmp_path / "outputs" / episode.episode_id / "render" / "thumbnail.jpg"
+        with (
+            patch("btcedu.profiles.get_registry", return_value=registry),
+            patch("btcedu.core.news_thumbnail.build_news_thumbnail", return_value=built) as build,
+            patch("btcedu.services.youtube_service.DryRunYouTubeService") as service,
+        ):
+            service.return_value.upload_video.return_value = MagicMock(
+                video_id="DRY_RUN", video_url="https://youtu.be/DRY_RUN", thumbnail_set=False
+            )
+            publish_video(db_session, episode.episode_id, settings)
+        req = service.return_value.upload_video.call_args.args[0]
+        return req, build, built
+
+    def test_news_frame_profile_uses_generated_thumbnail(
+        self, db_session, approved_episode, approved_review_task, settings, tmp_path
+    ):
+        req, build, built = self._publish(
+            db_session, approved_episode, settings, tmp_path, {"thumbnail": "news_frame"}
+        )
+        assert req.thumbnail_path == built
+        build.assert_called_once()
+        assert build.call_args.args[0] == tmp_path / "outputs" / approved_episode.episode_id
+        prov = json.loads(
+            (
+                tmp_path / "outputs" / approved_episode.episode_id / "provenance" / "publish.json"
+            ).read_text()
+        )
+        assert prov["thumbnail"] == {"path": str(built), "set": False}
+
+    def test_other_profiles_keep_first_chapter_image(
+        self, db_session, approved_episode, approved_review_task, settings, tmp_path
+    ):
+        images = tmp_path / "outputs" / approved_episode.episode_id / "images"
+        images.mkdir(parents=True)
+        (images / "ch01.png").write_bytes(b"png")
+        req, build, _ = self._publish(db_session, approved_episode, settings, tmp_path, {})
+        build.assert_not_called()
+        assert req.thumbnail_path == images / "ch01.png"
+
+    def test_thumbnail_failure_does_not_block_publish(
+        self, db_session, approved_episode, approved_review_task, settings, tmp_path
+    ):
+        from btcedu.profiles import get_registry
+
+        settings.dry_run = True
+        settings.outputs_dir = str(tmp_path / "outputs")
+        _make_chapters_json(tmp_path, approved_episode.episode_id)
+        real = get_registry(settings).get("bitcoin_podcast")
+        profile = real.model_copy(update={"youtube": {**real.youtube, "thumbnail": "news_frame"}})
+        registry = MagicMock()
+        registry.get.return_value = profile
+        with (
+            patch("btcedu.profiles.get_registry", return_value=registry),
+            patch(
+                "btcedu.core.news_thumbnail.build_news_thumbnail",
+                side_effect=RuntimeError("ffmpeg broke"),
+            ),
+        ):
+            result = publish_video(db_session, approved_episode.episode_id, settings)
+        assert result.youtube_video_id == "DRY_RUN"
+
+
+def test_tagesschau_profile_enables_news_frame_thumbnail(settings):
+    from btcedu.profiles import get_registry
+
+    assert get_registry(settings).get("tagesschau_tr").youtube["thumbnail"] == "news_frame"

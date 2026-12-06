@@ -594,10 +594,14 @@ def _run_all_safety_checks(
         from btcedu.core.editorial.production import require_final
         from btcedu.core.editorial.video import EditionError
 
-        checks.insert(0, SafetyCheck(
-            "approval_gate", episode.status == EpisodeStatus.APPROVED,
-            "Editorial pipeline must pass its separate final-video gate",
-        ))
+        checks.insert(
+            0,
+            SafetyCheck(
+                "approval_gate",
+                episode.status == EpisodeStatus.APPROVED,
+                "Editorial pipeline must pass its separate final-video gate",
+            ),
+        )
         try:
             require_final(session, episode, settings)
         except (EditionError, OSError, ValueError) as exc:
@@ -771,9 +775,7 @@ def _suggest_news_title(
     for topic in topics:
         candidate_topics = ", ".join([*selected, topic])
         candidate = (
-            f"{base} — {candidate_topics} | Türkçe"
-            if base
-            else f"{candidate_topics} | Türkçe"
+            f"{base} — {candidate_topics} | Türkçe" if base else f"{candidate_topics} | Türkçe"
         )
         if len(candidate) > 100:
             break
@@ -978,9 +980,16 @@ def _build_youtube_metadata(
             raise ValueError("Editorial metadata requires its bound edition")
         edition = require_production(session, episode, settings)
         metadata = edition_metadata(session, edition)
-        description = "\n\n".join(filter(None, [
-            metadata["summary"], "\n".join(metadata["notices"]), "\n".join(metadata["credits"]),
-        ]))
+        description = "\n\n".join(
+            filter(
+                None,
+                [
+                    metadata["summary"],
+                    "\n".join(metadata["notices"]),
+                    "\n".join(metadata["credits"]),
+                ],
+            )
+        )
         if len(description) > 5000:
             raise ValueError("Editorial credits exceed YouTube's description limit")
         return metadata["title"][:100], description, ["ALMANYA24", "Haber"]
@@ -1180,6 +1189,47 @@ def _target_privacy(session: Session, target) -> str:
     return get_production_privacy(session, target.default_privacy)
 
 
+def _first_chapter_thumbnail(episode_id: str, settings: Settings) -> Path | None:
+    """Legacy lookup: ``images/<first chapter id>.png`` when such a file exists."""
+    images_dir = Path(settings.outputs_dir) / episode_id / "images"
+    chapters_path_file = Path(settings.outputs_dir) / episode_id / "chapters.json"
+    if not (images_dir.exists() and chapters_path_file.exists()):
+        return None
+    try:
+        chapters_data = json.loads(chapters_path_file.read_text(encoding="utf-8"))
+        chapters_list = chapters_data.get("chapters", [])
+        if chapters_list:
+            first_ch = sorted(chapters_list, key=lambda c: c.get("order", 0))[0]
+            candidate = images_dir / f"{first_ch.get('chapter_id', '')}.png"
+            if candidate.exists():
+                return candidate
+    except (json.JSONDecodeError, OSError, IndexError):
+        pass
+    return None
+
+
+def _news_frame_thumbnail(episode, settings: Settings, profile) -> Path | None:
+    """Profile ``youtube.thumbnail: news_frame``: presenter frame plus lead headline.
+
+    Optional decoration: any failure only costs the custom thumbnail.
+    """
+    from btcedu.core.news_thumbnail import build_news_thumbnail
+
+    stage_config = getattr(profile, "stage_config", None) or {}
+    render_cfg = stage_config.get("render", {}) or {}
+    branding = getattr(profile, "branding", None) or {}
+    try:
+        return build_news_thumbnail(
+            Path(settings.outputs_dir) / episode.episode_id,
+            broadcast_date=episode.published_at,
+            brand=branding.get("display_name") or branding.get("show_name") or "ALMANYA24",
+            accent_color=render_cfg.get("accent_color") or "#004B87",
+            font_name=render_cfg.get("font"),
+        )
+    except Exception as exc:
+        logger.warning("News thumbnail for %s not built: %s", episode.episode_id, exc)
+        return None
+
 
 def publish_video(
     session: Session,
@@ -1330,30 +1380,16 @@ def publish_video(
         publish_guard = acquire_publish_lease_guard(session, episode, settings)
 
     try:
-        # Find thumbnail (first chapter image)
-        thumbnail_path: Path | None = None
-        images_dir = Path(settings.outputs_dir) / episode_id / "images"
-        chapters_path_file = Path(settings.outputs_dir) / episode_id / "chapters.json"
-        if images_dir.exists() and chapters_path_file.exists():
-            try:
-                chapters_data = json.loads(chapters_path_file.read_text(encoding="utf-8"))
-                chapters_list = chapters_data.get("chapters", [])
-                if chapters_list:
-                    first_ch = sorted(chapters_list, key=lambda c: c.get("order", 0))[0]
-                    first_ch_id = first_ch.get("chapter_id", "")
-                    candidate = images_dir / f"{first_ch_id}.png"
-                    if candidate.exists():
-                        thumbnail_path = candidate
-            except (json.JSONDecodeError, OSError, IndexError):
-                pass
+        if _yt_config.get("thumbnail") == "news_frame":
+            thumbnail_path = _news_frame_thumbnail(episode, settings, _pub_profile)
+        else:
+            thumbnail_path = _first_chapter_thumbnail(episode_id, settings)
 
         draft_path = Path(settings.outputs_dir) / episode_id / "render" / "draft.mp4"
         # Written by the render stage against the finished timeline. The burned-in
         # lines and this track come from the same cues, so switching the track off
         # in YouTube leaves the viewer with exactly the same text on the picture.
-        subtitle_candidate = (
-            Path(settings.outputs_dir) / episode_id / "render" / "subtitles.tr.srt"
-        )
+        subtitle_candidate = Path(settings.outputs_dir) / episode_id / "render" / "subtitles.tr.srt"
         subtitle_path = subtitle_candidate if subtitle_candidate.exists() else None
 
         # Build upload request
@@ -1510,8 +1546,7 @@ def publish_video(
                         record_exc,
                     )
                     failure_suffix = (
-                        " (control-plane publish_failed update also failed: "
-                        f"{record_exc})"
+                        f" (control-plane publish_failed update also failed: {record_exc})"
                     )
             # Record failure
             publish_job.status = PublishJobStatus.FAILED.value
@@ -1585,7 +1620,17 @@ def publish_video(
             dry_run=is_dry_run,
             lease_token=publish_guard.lease_token if publish_guard is not None else None,
             fencing_token=publish_guard.fencing_token if publish_guard is not None else None,
+            thumbnail={
+                "path": str(thumbnail_path) if thumbnail_path else None,
+                "set": getattr(response, "thumbnail_set", None),
+            },
         )
+        if thumbnail_path:
+            logger.info(
+                "Episode %s custom thumbnail %s",
+                episode_id,
+                "set" if getattr(response, "thumbnail_set", None) else "not set",
+            )
 
         logger.info(
             "Episode %s published%s: %s",
@@ -1621,6 +1666,7 @@ def _write_provenance(
     dry_run: bool,
     lease_token: str | None = None,
     fencing_token: int | None = None,
+    thumbnail: dict | None = None,
 ) -> None:
     """Write provenance JSON for the publish operation."""
     prov_dir = Path(settings.outputs_dir) / episode_id / "provenance"
@@ -1639,6 +1685,8 @@ def _write_provenance(
         "safety_checks": {c.name: [c.passed, c.message] for c in safety_checks},
         "metadata_snapshot": metadata_snapshot,
     }
+    if thumbnail is not None:
+        prov_data["thumbnail"] = thumbnail
     for prov_path in (prov_dir / f"publish_{publish_target}.json", prov_dir / "publish.json"):
         prov_path.write_text(
             json.dumps(prov_data, ensure_ascii=False, indent=2),

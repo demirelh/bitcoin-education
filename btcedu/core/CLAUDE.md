@@ -111,6 +111,13 @@ Each v2 stage module follows the same pattern:
   target; test uploads stay private/independent, while production persists the
   YouTube ID before fallible central reconciliation. An `UPLOADING` job without
   an ID is reconciliation-required and blocks automatic retry.
+- `news_thumbnail.py` — free, deterministic 1280x720 JPEG thumbnail
+  (`youtube.thumbnail: news_frame`): a mid-scene presenter frame of the lead story
+  from `draft.mp4`, its headline (Turkish upper case) on a dark brand panel, brand
+  mark and date; text stays left, clear of the duration badge. Cached in
+  `render/thumbnail.jpg` + `.json` by inputs. The publisher builds it after the
+  safety checks; a failure only drops the thumbnail. Other profiles keep the
+  legacy `images/<first chapter>.png` lookup.
 - `../failover/coordination.py` — canonical broadcast IDs, heartbeat checks and
   renewable pipeline/publish `LeaseGuard`s
 

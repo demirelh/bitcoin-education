@@ -46,3 +46,4 @@ report.*.json
 # Presenter release record. It holds only statuses and an internal contract
 # reference, but it is still rights data and belongs outside the repository.
 assets/almanya24/rights/anchor-rights.json
+.venv

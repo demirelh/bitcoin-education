@@ -1013,7 +1013,7 @@ class Patcher:
 def install_fake_providers(patcher: Patcher, world: SmokeWorld) -> dict:
     """Point every outbound call at a local double. Returns the doubles."""
     from btcedu.core import anchor_generator
-    from btcedu.services import youtube_service
+    from btcedu.services import youtube_service, youtube_studio_service
 
     fixtures = world.episode_dir / "fixtures"
     clip_source = fixtures / f"presenter{presenter_clip_suffix(world.alpha_mode)}"
@@ -1033,6 +1033,10 @@ def install_fake_providers(patcher: Patcher, world: SmokeWorld) -> dict:
 
     patcher.setattr(anchor_generator, "_create_anchor_service", fake_service)
     patcher.setattr(youtube_service, "YouTubeDataAPIService", lambda **kwargs: youtube)
+    # The profile uploads through YouTube Studio; never open a real browser.
+    patcher.setattr(
+        youtube_studio_service, "YouTubeStudioService", lambda *args, **kwargs: youtube
+    )
 
     requested = install_fake_downloader(patcher, clip_source)
     return {"heygen": heygen, "youtube": youtube, "downloads": requested}

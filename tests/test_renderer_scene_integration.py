@@ -438,7 +438,8 @@ class TestSceneRenderEndToEnd:
 
         assert scenes[0]["start_seconds_in_chapter"] == 0.0
         assert scenes[1]["start_seconds_in_chapter"] > 0.0
-        assert scenes[0]["audio_source"] == "tts/ch01.mp3"
+        # The profile lays the narration through the studio room first.
+        assert scenes[0]["audio_source"].startswith("render/voice/ch01.")
 
     def test_a_second_render_reuses_every_scene(self, db_session, settings):
         self._prepare(db_session, settings)

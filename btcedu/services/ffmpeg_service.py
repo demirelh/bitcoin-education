@@ -456,7 +456,10 @@ def _build_key_facts_card(
     accent_color: str = "#F7931A",
     fade_seconds: float = 0.3,
 ) -> list[str]:
-    """Key facts panel on the right: a title bar, then one block per item.
+    """Key facts panel: a title bar, then one block per item.
+
+    Right by default, centred for the rundown, and ``left_panel:<width>``
+    beside a presenter who stands on the right.
 
     Each block appears with its own background when its words are spoken, so
     the panel grows with the narration instead of showing an empty box. Item
@@ -464,7 +467,11 @@ def _build_key_facts_card(
     from the first frame.
     """
     centered = overlay.position == "center_panel"
+    left = overlay.position.startswith("left_panel")
     card_w, top = (1100, 250) if centered else (620, 150)
+    if left:
+        # Beside the presenter: "left_panel:<width>", never over her.
+        card_w = int(overlay.position.partition(":")[2] or card_w)
     pad, head_h, gap = 24, 58, 16
     title_size = 30
     item_size = overlay.fontsize
@@ -473,7 +480,11 @@ def _build_key_facts_card(
     text_x_offset = pad + bullet + 16
     max_text_w = card_w - text_x_offset - pad
     end = overlay.end
-    if centered:
+    if left:
+        box_x = "64"
+        text_x = f"{64 + text_x_offset}"
+        title_x = f"{64 + pad}"
+    elif centered:
         box_x = f"(iw-{card_w})/2"
         text_x = f"(w-{card_w})/2+{text_x_offset}"
         title_x = f"(w-{card_w})/2+{pad}"

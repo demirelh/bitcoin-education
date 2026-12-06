@@ -78,7 +78,7 @@ logger = logging.getLogger(__name__)
 # Bumped whenever the way a scene is cut or composited changes, so an upgrade
 # invalidates the cached scene segments rather than mixing two renderer
 # generations inside one episode.
-SCENE_RENDERER_VERSION = "1.0.0"
+SCENE_RENDERER_VERSION = "1.1.0"
 
 # Matches the headroom the beat path uses. The audio is laid over the joined
 # picture, so the picture must never be the shorter of the two.
@@ -171,6 +171,28 @@ class SceneRenderContext:
 
 def scene_plan_file(base_dir: Path) -> Path:
     return Path(base_dir) / SCENE_PLAN_FILENAME
+
+
+#: Half the presenter's body width in clip pixels (1080p HeyGen clip, measured
+#: 242-276 on the front and side looks), with a margin for gestures.
+PRESENTER_HALF_WIDTH = 300
+
+
+def presenter_left_edge(studio: StudioManifest, template_id: str) -> float:
+    """Where the presenter's body starts, in output pixels, at its widest framing.
+
+    A camera crop magnifies the studio around its centre, and a push-in keeps
+    magnifying until the end of the shot, so the end of the push is used.
+    """
+    placement = studio.presenter
+    left = placement.anchor_x - PRESENTER_HALF_WIDTH * placement.scale
+    camera = studio.cameras.get(template_id)
+    if camera is None:
+        return left
+    crop = camera.crop
+    centre = crop.x + crop.width / 2
+    zoom = studio.width / crop.width * (1 + camera.push)
+    return studio.width / 2 + (left - centre) * zoom
 
 
 def studio_directory(settings: Settings, episode) -> str:
@@ -652,6 +674,10 @@ def render_scene_chapter(
         if not reused:
             silent_audio = scenes_dir / f"{chapter.chapter_id}_{scene.scene_id}.m4a"
             generate_silent_audio(str(silent_audio), duration=shot_duration)
+            if studio is not None and avatar_clip is not None:
+                shot_overlays = key_facts.beside_presenter(
+                    shot_overlays, presenter_left_edge(studio, scene.template_id)
+                )
             if studio is not None and avatar_clip is not None and notice:
                 shot_overlays = [*shot_overlays, _ai_notice_overlay(notice, font, shot_duration)]
             if studio is not None:

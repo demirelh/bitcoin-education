@@ -390,6 +390,13 @@ stage_config:
     # nothing for the viewer.
     topic_intro_show_counter: false
     topic_intro_audio: "data/assets/tagesschau_tr/intro.mp3"
+    # With the presenter in the studio she hands over to each topic herself
+    # ("... geçiyoruz"); the blue card and jingle would interrupt her.
+    topic_intro_with_presenter: false
+    # Narration through a broadcast chain with a small studio room, so the
+    # synthetic voice does not sound like a vocal booth (length unchanged).
+    voice_room:
+      enabled: true
     # The anchor already thanks the audience out loud, so the card carries the
     # brand instead of repeating it.
     outro_text: "ALMANYA24 — Almanya'nın nabzı burada atıyor."

@@ -31,7 +31,7 @@ def _setup(tmp_path, clip_seconds=60.0):
 
 
 def _scene(problems):
-    return lambda clip, scene, workdir, webm: (
+    return lambda clip, scene, workdir, webm, studio=None: (
         [f"{scene['scene_id']}: {p}" for p in problems],
         {"scene_id": scene["scene_id"]},
     )

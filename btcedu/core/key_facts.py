@@ -179,3 +179,37 @@ def shot_overlays(overlays: list, index: int, start: float, end: float) -> list:
             )
         )
     return result
+
+
+#: Left edge of a card that moves beside the presenter, and its gap to her.
+LEFT_PANEL_X = 64
+PRESENTER_GAP = 48
+#: Widest a card beside the presenter grows; a rundown is narrower than centred.
+LEFT_PANEL_MAX_WIDTH = {False: 620, True: 800}
+MIN_LEFT_PANEL_WIDTH = 420
+
+
+def beside_presenter(overlays: list, presenter_left: float) -> list:
+    """Move key facts left of a presenter whose body starts at *presenter_left*.
+
+    The card never covers her, and the picture is not dimmed: she stays the
+    subject. A location map in the same corner gives way while a card shows.
+    """
+    available = int(presenter_left) - PRESENTER_GAP - LEFT_PANEL_X
+    cards = [s for s in overlays or [] if getattr(s, "overlay_type", "") == "key_facts"]
+    if not cards or available < MIN_LEFT_PANEL_WIDTH:
+        return list(overlays or [])
+    result = []
+    for spec in overlays:
+        kind = getattr(spec, "overlay_type", "")
+        if kind == "key_facts":
+            rundown = spec.position == "center_panel"
+            width = min(LEFT_PANEL_MAX_WIDTH[rundown], available)
+            result.append(replace(spec, position=f"left_panel:{width}"))
+        elif kind == "location_map" and any(
+            spec.start < card.end and spec.end > card.start for card in cards
+        ):
+            continue
+        else:
+            result.append(spec)
+    return result

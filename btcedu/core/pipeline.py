@@ -253,8 +253,10 @@ def _auto_approve_presenter(session, episode: Episode, settings: Settings, state
         return ""
     try:
         from btcedu.core.anchor_autocheck import check_presenter_clips
+        from btcedu.core.scene_renderer import _load_studio
 
-        result = check_presenter_clips(settings, episode.episode_id)
+        studio, _, _ = _load_studio(settings, episode)
+        result = check_presenter_clips(settings, episode.episode_id, studio)
     except Exception as exc:  # noqa: BLE001 - a crashed check is no approval
         logger.warning("Presenter auto-check crashed for %s: %s", episode.episode_id, exc)
         return ""

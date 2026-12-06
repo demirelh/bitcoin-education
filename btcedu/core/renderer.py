@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from btcedu.config import Settings
 from btcedu.core import key_facts, loudness
 from btcedu.core.render_inputs import RENDER_INPUTS_KEY
+from btcedu.core.voice_room import VoiceRoomConfig
 from btcedu.models.chapter_schema import ChapterDocument
 from btcedu.models.content_artifact import ContentArtifact
 from btcedu.models.episode import Episode, EpisodeStatus, PipelineRun, RunStatus
@@ -270,6 +271,10 @@ def render_video(
     _eff_intro_episode_title = str(_rc("intro_episode_title", "") or "")
     _eff_intro_duration = float(_rc("intro_duration", settings.render_intro_duration))
     _eff_topic_intro_enabled = bool(_rc("topic_intro_enabled", False))
+    # When the presenter is in the studio she leads into every topic herself;
+    # a title card with a jingle between her and the story breaks the hand-over.
+    _eff_topic_intro_with_presenter = bool(_rc("topic_intro_with_presenter", True))
+    _eff_voice_room = VoiceRoomConfig.from_render_config(_render_cfg)
     _eff_key_facts = bool(_rc("key_facts_enabled", False))
     _eff_kb_zoom = float(_rc("ken_burns_zoom_ratio", settings.render_ken_burns_zoom_ratio))
     _eff_topic_strip = bool(_rc("topic_strip_enabled", False))
@@ -360,6 +365,8 @@ def render_video(
             "intro_episode_title": _eff_intro_episode_title,
             "intro_duration": _eff_intro_duration,
             "topic_intro_enabled": _eff_topic_intro_enabled,
+            "topic_intro_with_presenter": _eff_topic_intro_with_presenter,
+            "voice_room": _eff_voice_room.__dict__ if _eff_voice_room.enabled else None,
             "topic_intro_duration": _eff_topic_intro_duration,
             "topic_intro_label": _eff_topic_intro_label,
             "topic_intro_show_counter": _eff_topic_intro_show_counter,
@@ -543,6 +550,12 @@ def render_video(
         # absence is the ordinary case for every older episode, for D-ID and for
         # the Bitcoin podcast, and then nothing below this line changes.
         scene_ctx = _load_scene_context(base_dir, settings, episode, image_manifest, tts_manifest)
+        if _eff_topic_intro_enabled and not _eff_topic_intro_with_presenter:
+            from btcedu.core.scene_renderer import is_studio_scene
+
+            if scene_ctx is not None and any(is_studio_scene(sc) for sc in scene_ctx.scenes):
+                logger.info("Presenter leads into each topic: no topic intro cards")
+                _eff_topic_intro_enabled = False
         _weather_ids = _weather_chapter_ids(image_manifest)
         _previous_narration = ""
         _strip_topics = [
@@ -624,6 +637,10 @@ def render_video(
                     f"Cannot render complete episode: chapter {chapter.chapter_id} "
                     f"has unresolved media: {e}"
                 ) from e
+            if _eff_voice_room.enabled and audio_path:
+                from btcedu.core.voice_room import studio_voice
+
+                audio_path = studio_voice(Path(audio_path), render_dir / "voice", _eff_voice_room)
 
             lead_in = 0.0
             if (
@@ -785,9 +802,11 @@ def render_video(
             # leaves every input untouched, so `settings_unchanged` carries it.
             # A chapter that is cut into scenes is decided shot by shot instead:
             # reusing a whole chapter here would hide a single changed scene.
-            _has_scenes = scene_ctx is not None and bool(
-                scene_ctx.scenes_for(chapter.chapter_id)
-            ) and chapter.chapter_id not in _weather_ids
+            _has_scenes = (
+                scene_ctx is not None
+                and bool(scene_ctx.scenes_for(chapter.chapter_id))
+                and chapter.chapter_id not in _weather_ids
+            )
             if (
                 segment_path.exists()
                 and segment_path.stat().st_size > 0
@@ -1627,6 +1646,12 @@ def _current_render_content_hash(session, episode_id: str, settings: Settings) -
             "intro_duration": float(_rc("intro_duration", settings.render_intro_duration)),
             "topic_intro_enabled": bool(_rc("topic_intro_enabled", False)),
             "topic_intro_duration": float(_rc("topic_intro_duration", 2.4)),
+            "topic_intro_with_presenter": bool(_rc("topic_intro_with_presenter", True)),
+            "voice_room": (
+                VoiceRoomConfig.from_render_config(_render_cfg).__dict__
+                if VoiceRoomConfig.from_render_config(_render_cfg).enabled
+                else None
+            ),
             "topic_intro_label": str(_rc("topic_intro_label", "GÜNDEM") or "GÜNDEM"),
             "topic_intro_show_counter": bool(_rc("topic_intro_show_counter", True)),
             "topic_intro_audio": topic_intro_audio,
@@ -1683,9 +1708,7 @@ def _current_render_content_hash(session, episode_id: str, settings: Settings) -
         _enh_hash_data if _enh_hash_data else None,
         scene_context=_scene_hash_block(base, settings, episode, image_manifest, tts_manifest),
         input_digest=(
-            render_inputs_block(
-                base, settings, episode, image_manifest, tts_manifest, _render_cfg
-            )
+            render_inputs_block(base, settings, episode, image_manifest, tts_manifest, _render_cfg)
             or {}
         ).get("digest"),
     )
@@ -2172,8 +2195,7 @@ def _load_scene_context(base_dir, settings: Settings, episode, image_manifest, t
         and any(is_studio_scene(scene) for scene in ctx.scenes)
     ):
         logger.info(
-            "Ignoring studio scene plan because anchor generation is disabled; "
-            "rendering by chapter"
+            "Ignoring studio scene plan because anchor generation is disabled; rendering by chapter"
         )
         return None
     if ctx is not None:

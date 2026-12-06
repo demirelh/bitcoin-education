@@ -16,10 +16,14 @@ import subprocess
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PIL import Image, ImageChops, ImageStat
 
 from btcedu.config import Settings
+
+if TYPE_CHECKING:
+    from btcedu.core.studio_manifest import StudioManifest
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +39,9 @@ MIN_MOTION = 1.0
 #: Speech, not silence, in the scene's part of the clip.
 MIN_MEAN_VOLUME_DB = -40.0
 DURATION_TOLERANCE_SECONDS = 1.0
+#: Free space above the head in the finished shot, as a share of the frame
+#: height. The topic strip covers the top ~4 %; a news camera leaves more.
+MIN_HEADROOM = 0.06
 
 
 @dataclass
@@ -65,6 +72,27 @@ def _clip_duration(path: Path) -> float:
         return float(json.loads(out.stdout)["format"]["duration"])
     except (KeyError, TypeError, ValueError):
         return 0.0
+
+
+def _clip_height(path: Path) -> int:
+    out = _run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=height",
+            "-of",
+            "json",
+            str(path),
+        ]
+    )
+    try:
+        return int(json.loads(out.stdout)["streams"][0]["height"])
+    except (KeyError, IndexError, TypeError, ValueError):
+        return 0
 
 
 def _frame(path: Path, at: float, target: Path, webm: bool) -> Image.Image | None:
@@ -117,7 +145,34 @@ def _mean_volume(path: Path, start: float, duration: float) -> float | None:
     return float(match.group(1)) if match else None
 
 
-def _inspect_scene(clip: Path, scene: dict, workdir: Path, webm: bool) -> tuple[list[str], dict]:
+def headroom_in_shot(
+    head_top: int, clip_height: int, studio: StudioManifest, template_id: str
+) -> float:
+    """Space above the head in the finished shot, as a share of its height.
+
+    Negative when the head is cut off. The presenter stands with her clip's
+    bottom edge on ``anchor_y``, scaled by ``presenter.scale``; a camera of the
+    scene's template then crops the studio frame.
+    """
+    placement = studio.presenter
+    top = placement.anchor_y - (clip_height - head_top) * placement.scale
+    camera = studio.cameras.get(template_id)
+    if camera is None:
+        return top / studio.height
+    # A push-in ends on a tighter crop around the same centre.
+    crop = camera.crop
+    height = crop.height / (1 + camera.push)
+    crop_top = crop.y + (crop.height - height) / 2
+    return (top - crop_top) / height
+
+
+def _inspect_scene(
+    clip: Path,
+    scene: dict,
+    workdir: Path,
+    webm: bool,
+    studio: StudioManifest | None = None,
+) -> tuple[list[str], dict]:
     sid = scene.get("scene_id", "?")
     offset = float(scene.get("clip_offset_seconds") or 0.0)
     length = float(scene.get("clip_duration_seconds") or scene.get("duration_seconds") or 0.0)
@@ -150,13 +205,32 @@ def _inspect_scene(clip: Path, scene: dict, workdir: Path, webm: bool) -> tuple[
         problems.append(f"{sid}: Moderatorin ist eine einfarbige Fläche")
     if coverage and motion < MIN_MOTION:
         problems.append(f"{sid}: Bild steht still")
+    if studio is not None and coverage:
+        bbox = mask.getbbox()
+        # The frame was scaled down for speed; placement works in clip pixels.
+        clip_height = _clip_height(clip) or mask.height
+        if bbox is not None:
+            headroom = headroom_in_shot(
+                round(bbox[1] * clip_height / mask.height),
+                clip_height,
+                studio,
+                str(scene.get("template_id") or ""),
+            )
+            m["headroom"] = round(headroom, 3)
+            if headroom < MIN_HEADROOM:
+                problems.append(f"{sid}: Kopf angeschnitten (Abstand oben {headroom:.0%})")
     if volume is None or volume < MIN_MEAN_VOLUME_DB:
         problems.append(f"{sid}: kein Ton ({volume} dB)")
     return problems, m
 
 
-def check_presenter_clips(settings: Settings, episode_id: str) -> AutoCheckResult:
-    """Inspect every presenter scene of the episode's anchor manifest."""
+def check_presenter_clips(
+    settings: Settings, episode_id: str, studio: StudioManifest | None = None
+) -> AutoCheckResult:
+    """Inspect every presenter scene of the episode's anchor manifest.
+
+    With the *studio* the head must also stay inside each scene's camera crop.
+    """
     base = Path(settings.outputs_dir) / episode_id
     result = AutoCheckResult()
     try:
@@ -189,7 +263,7 @@ def check_presenter_clips(settings: Settings, episode_id: str) -> AutoCheckResul
                 )
                 continue
             webm = clip.suffix.lower() == ".webm"
-            problems, m = _inspect_scene(clip, scene, Path(tmp), webm)
+            problems, m = _inspect_scene(clip, scene, Path(tmp), webm, studio)
             result.problems.extend(problems)
             result.measurements.append(m)
             result.checked_scenes += 1

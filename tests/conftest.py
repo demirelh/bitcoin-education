@@ -89,6 +89,23 @@ def _isolate_pipeline_lock(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_vision_check(monkeypatch):
+    """The tagesschau_tr profile enables the stock-photo vision check.
+
+    Imagegen tests on that profile would otherwise fetch Pexels previews and
+    call the vision model for real. Both seams raise here, which the check
+    treats as "no verdict" (fail open); a test of the check patches them itself.
+    """
+
+    def _refuse(*_args, **_kwargs):
+        raise RuntimeError("vision check not mocked in this test")
+
+    monkeypatch.setattr("btcedu.core.image_generator._pexels_preview_bytes", _refuse)
+    monkeypatch.setattr("btcedu.services.claude_service.call_claude_vision", _refuse)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _isolate_profile_registry():
     """Keep the profile registry singleton from leaking between tests.
 

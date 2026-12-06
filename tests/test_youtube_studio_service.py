@@ -128,3 +128,64 @@ def test_nested_dialog_cleanup_failure_does_not_close_editor(subtitle_page, tmp_
 
     page.locator("ytve-captions-editor-modal").locator("#close-button").click.assert_not_called()
     page.locator("ytcp-uploads-dialog #next-button").click.assert_called_once_with()
+
+
+@pytest.fixture
+def thumbnail_page(tmp_path):
+    thumb = tmp_path / "thumbnail.jpg"
+    thumb.write_bytes(b"jpg")
+    page = MagicMock()
+    locators = {}
+
+    def locator(selector):
+        if selector not in locators:
+            locators[selector] = MagicMock()
+            locators[selector].locator.side_effect = lambda child: locator(f"{selector} {child}")
+            locators[selector].first = locators[selector]
+        return locators[selector]
+
+    page.locator.side_effect = locator
+    return page, thumb, locator
+
+
+def test_thumbnail_skipped_when_channel_needs_phone_verification(thumbnail_page, tmp_path, caplog):
+    from btcedu.services.youtube_studio_service import _TRUST_DIALOG
+
+    page, thumb, locator = thumbnail_page
+    trust = locator(_TRUST_DIALOG)
+    trust.count.return_value = 1
+    page.expect_file_chooser.return_value.__enter__.return_value.is_done.return_value = False
+
+    assert YouTubeStudioService(tmp_path)._set_thumbnail(page, thumb) is False
+
+    assert "verify its phone number" in caplog.text
+    trust.locator("#cancel-button").click.assert_called_once()
+    trust.wait_for.assert_called_once_with(state="hidden", timeout=10_000)
+    page.expect_file_chooser.return_value.__enter__.return_value.value.set_files.assert_not_called()
+
+
+def test_thumbnail_failure_is_only_a_warning(thumbnail_page, tmp_path, caplog):
+    page, thumb, locator = thumbnail_page
+    page.expect_file_chooser.side_effect = TimeoutError("no picker")
+    locator("yt-trust-tiers-wizard-dialog tp-yt-paper-dialog:visible").count.return_value = 0
+
+    assert YouTubeStudioService(tmp_path)._set_thumbnail(page, thumb) is False
+    assert "custom thumbnail skipped (no picker)" in caplog.text
+
+
+def test_thumbnail_set_through_file_picker(thumbnail_page, tmp_path):
+    from btcedu.services.youtube_studio_service import _TRUST_DIALOG
+
+    page, thumb, locator = thumbnail_page
+    locator(_TRUST_DIALOG).count.return_value = 0
+
+    assert YouTubeStudioService(tmp_path)._set_thumbnail(page, thumb) is True
+    chooser = page.expect_file_chooser.return_value.__enter__.return_value
+    chooser.value.set_files.assert_called_once_with(str(thumb))
+
+
+def test_no_thumbnail_requested_touches_nothing(tmp_path):
+    page = MagicMock()
+    assert YouTubeStudioService(tmp_path)._set_thumbnail(page, None) is False
+    assert YouTubeStudioService(tmp_path)._set_thumbnail(page, tmp_path / "missing.jpg") is False
+    page.locator.assert_not_called()

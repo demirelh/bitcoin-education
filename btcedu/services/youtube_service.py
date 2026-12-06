@@ -89,6 +89,8 @@ class YouTubeUploadResponse:
     privacy_status: str = "unlisted"
     channel_id: str | None = None
     quota_usage: YouTubeQuotaUsage = field(default_factory=YouTubeQuotaUsage)
+    # None: no thumbnail was requested.
+    thumbnail_set: bool | None = None
 
 
 class YouTubeAuthError(Exception):
@@ -457,9 +459,9 @@ class YouTubeDataAPIService:
         if accepted_callback:
             accepted_callback(video_id)
 
-        # Upload thumbnail if available
+        thumbnail_set = None
         if req.thumbnail_path and req.thumbnail_path.exists():
-            self._upload_thumbnail(youtube, video_id, req.thumbnail_path)
+            thumbnail_set = self._upload_thumbnail(youtube, video_id, req.thumbnail_path)
 
         if req.subtitle_path and req.subtitle_path.exists():
             self._upload_captions(
@@ -473,6 +475,7 @@ class YouTubeDataAPIService:
             privacy_status=req.privacy_status,
             channel_id=channel_id,
             quota_usage=quota_usage,
+            thumbnail_set=thumbnail_set,
         )
 
     def _verify_channel(self, youtube) -> str:
@@ -576,9 +579,7 @@ class YouTubeDataAPIService:
                                 raise YouTubeQuotaError(
                                     f"YouTube API quota exceeded: {exc}"
                                 ) from exc
-                            raise YouTubeUploadError(
-                                f"YouTube API forbidden (403): {exc}"
-                            ) from exc
+                            raise YouTubeUploadError(f"YouTube API forbidden (403): {exc}") from exc
                         if exc.status_code in (400, 401):
                             raise YouTubeUploadError(
                                 f"YouTube API error {exc.status_code}: {exc}"
@@ -602,8 +603,7 @@ class YouTubeDataAPIService:
                 # Non-retryable or retries exhausted
                 if attempt >= self._max_retries:
                     raise YouTubeUploadIndeterminateError(
-                        f"Upload outcome is indeterminate after "
-                        f"{self._max_retries} retries: {exc}"
+                        f"Upload outcome is indeterminate after {self._max_retries} retries: {exc}"
                     ) from exc
                 attempt += 1
                 time.sleep(2**attempt)
@@ -615,7 +615,10 @@ class YouTubeDataAPIService:
         try:
             from googleapiclient.http import MediaFileUpload
 
-            media = MediaFileUpload(str(thumbnail_path), mimetype="image/png")
+            mimetype = (
+                "image/jpeg" if thumbnail_path.suffix.lower() in (".jpg", ".jpeg") else "image/png"
+            )
+            media = MediaFileUpload(str(thumbnail_path), mimetype=mimetype)
             youtube.thumbnails().set(videoId=video_id, media_body=media).execute()
             logger.info("Thumbnail uploaded for video %s", video_id)
             return True

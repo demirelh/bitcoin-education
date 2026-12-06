@@ -255,6 +255,9 @@ switch, withdraw) is manual by design. See
   If optional subtitles fail, cancel that nested dialog before closing the
   caption editor and verify the upload wizard is actionable; Escape does not
   dismiss its modal backdrop. Failed cleanup remains indeterminate.
+  `youtube.thumbnail: news_frame` (tagesschau_tr) passes a generated presenter
+  thumbnail; Studio accepts custom thumbnails only after the channel's phone
+  verification and otherwise skips it with a warning (never fails the upload).
   `youtube.auto_publish_max_age_hours` keeps
   `auto_publish` from uploading the backlog. Operator accepted the ToS risk
   (2026-11-30); switch back to `api` when the API quota is granted.

@@ -9,7 +9,7 @@ Each service uses a Protocol for swappable implementations:
 
 ## Services
 
-- `claude_service.py` — `call_claude()` -> `ClaudeResponse(text, input_tokens, output_tokens, cost_usd)`. Providers: `anthropic`, `openai`, `github_models`, `copilot_cli`; the current Copilot CLI producer default is `claude-sonnet-5`. Also: `compute_prompt_hash()`, `calculate_cost()`
+- `claude_service.py` — `call_claude()` -> `ClaudeResponse(text, input_tokens, output_tokens, cost_usd)`. Providers: `anthropic`, `openai`, `github_models`, `copilot_cli`; the current Copilot CLI producer default is `claude-sonnet-5`. Also: `compute_prompt_hash()`, `calculate_cost()`. `call_claude_vision()` sends JPEG images (Anthropic/OpenAI inline base64; Copilot CLI via temporary files its `view` tool opens)
 - `elevenlabs_service.py` — raw HTTP (not SDK). Provider retries, quota-only
   account fallback, timestamp/alignment responses and callbacks that charge
   every successful billed request. The 750-character splitting and quality
@@ -83,6 +83,11 @@ Each service uses a Protocol for swappable implementations:
   its dialog to hide, then verify the upload wizard is actionable. Escape does
   not dismiss this modal; cleanup failure must propagate as indeterminate,
   never force a click through the backdrop or retry the video upload.
+  `_set_thumbnail()` clicks the details step's thumbnail button and feeds the
+  file picker (a file put straight into `input#file-loader` is ignored). A
+  channel without phone verification gets `yt-trust-tiers-wizard-dialog`
+  instead: it is cancelled and the upload continues without the thumbnail
+  (warning; `YouTubeUploadResponse.thumbnail_set` is False).
 - `feed_service.py` — RSS/YouTube feed parsing -> `list[EpisodeInfo]`
 - `download_service.py` — yt-dlp audio download
 - `transcription_service.py` — provider-neutral OpenAI and local faster-whisper

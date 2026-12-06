@@ -46,6 +46,14 @@ Each v2 stage module follows the same pattern:
 - `image_generator.py` — per-chapter pictures. On a provider error the chapter is retried with the profile's `fallback_provider`; if it still has no file the stage **fails** instead of writing a `*_failed.png` entry. The failure is re-classified from the underlying provider error (via `classify_error()`) instead of being hardcoded to `server_error`: a 401/403 from every configured provider is reported as `auth_error` ("Check .env for correct API keys") and a 402 as `quota_exhausted` ("Add credits"), not as a transient error that auto-resolves, and the per-chapter error text is included in the message. When chapters fail for different reasons, an actionable credential/billing category outranks an `unknown` one. Manifest and provenance are written first, so a rerun regenerates only the missing chapters (`_chapters_needing_regen`). A free-media chapter still gets its presenter-block pictures; a block whose
   generation fails falls back to Pexels, searched with the subject words of its English image
   prompt (`_stock_query_from_prompt`) and excluding photos the chapter already shows.
+  With `imagegen.vision_check.enabled` (`tagesschau_tr`), every Pexels pick (chapter and
+  presenter block) is first judged by a vision model (`image_relevance.py`, prompt
+  `image_relevance.md`, one call per pick judging up to `max_candidates` downscaled photos
+  against the chapter title/narration/beat text). Rejected photos (wrong-country cues such as
+  US "VOTE" stickers, wrong event type, readable text) are skipped and listed under
+  `metadata.relevance_check` in the manifest; if all are rejected the next shorter query is
+  tried, then the unchecked first result is kept with a warning. API errors and dry-run fail
+  open. `stock_images.rank_candidates` applies the same switch to the ranked selection.
   Person chapters alternate presenter blocks: even blocks get a further real photo of the
   person (`media_collection.depicted_photos`: Commons files whose structured data depicts
   them (P180), one per occasion, <= 10 years old, group shots last), odd blocks the topic.
@@ -111,6 +119,13 @@ Each v2 stage module follows the same pattern:
   target; test uploads stay private/independent, while production persists the
   YouTube ID before fallible central reconciliation. An `UPLOADING` job without
   an ID is reconciliation-required and blocks automatic retry.
+- `news_thumbnail.py` — free, deterministic 1280x720 JPEG thumbnail
+  (`youtube.thumbnail: news_frame`): a mid-scene presenter frame of the lead story
+  from `draft.mp4`, its headline (Turkish upper case) on a dark brand panel, brand
+  mark and date; text stays left, clear of the duration badge. Cached in
+  `render/thumbnail.jpg` + `.json` by inputs. The publisher builds it after the
+  safety checks; a failure only drops the thumbnail. Other profiles keep the
+  legacy `images/<first chapter>.png` lookup.
 - `../failover/coordination.py` — canonical broadcast IDs, heartbeat checks and
   renewable pipeline/publish `LeaseGuard`s
 

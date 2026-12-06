@@ -33,6 +33,7 @@ class PexelsPhoto:
     src_large2x: str  # 1880px wide
     alt: str  # Alt text / description
     avg_color: str  # Hex color
+    src_large: str = ""  # 940px wide preview (vision relevance check)
 
 
 @dataclass
@@ -157,6 +158,7 @@ class PexelsService:
                 src_large2x=p["src"]["large2x"],
                 alt=p.get("alt", ""),
                 avg_color=p.get("avg_color", ""),
+                src_large=p["src"].get("large", ""),
             )
             for p in data.get("photos", [])
         ]

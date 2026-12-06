@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from btcedu.config import Settings
 from btcedu.core.branding_guard import branding_config
+from btcedu.core.image_relevance import VisionCheckConfig, chapter_context
 from btcedu.core.prompt_registry import TEMPLATES_DIR, PromptRegistry
 from btcedu.models.chapter_schema import ChapterDocument
 from btcedu.models.content_artifact import ContentArtifact
@@ -320,37 +321,118 @@ def _generate_pexels_fallback(
     beat_index: int = 0,
     query: str | None = None,
     exclude_ids: frozenset = frozenset(),
+    vision: VisionCheckConfig | None = None,
+    context: str | None = None,
 ) -> "ImageEntry":
     """Download one attributed stock photo when a generative provider is unavailable.
 
     A presenter block searches with its own English image prompt and skips
     photos the chapter already shows. Empty searches retry with the leading
     four, then two subject words, without substituting an unrelated topic.
+
+    With an enabled *vision* check, up to ``max_candidates`` photos per query
+    are shown to a vision model together with *context*; rejected photos are
+    skipped (and recorded in the manifest), a query whose photos are all
+    rejected moves on to the next shorter one. If nothing passes, or the check
+    fails, the photo the unchecked search would have used is kept.
     """
+    from btcedu.core.image_relevance import judge_candidates
     from btcedu.core.stock_images import _derive_search_query
     from btcedu.services.pexels_service import PexelsService
 
+    check = vision is not None and vision.enabled
+    per_query = vision.max_candidates if check else 1
     service = PexelsService(api_key=settings.pexels_api_key)
     query = query or _derive_search_query(chapter, domain_tag="news")
     words = query.split()
     queries = [query]
     queries.extend(" ".join(words[:length]) for length in (4, 2) if len(words) > length)
-    for query in queries:
+    photo = None
+    first_choice: tuple | None = None
+    rejected: list[dict] = []
+    judged: set = set()
+    relevance: dict = {}
+    vision_cost = 0.0
+    for current_query in queries:
         result = service.search(
-            query=query,
-            per_page=len(exclude_ids) + 1,
+            query=current_query,
+            per_page=len(exclude_ids) + len(judged) + per_query,
             orientation=settings.pexels_orientation,
         )
-        photo = next((p for p in result.photos if p.id not in exclude_ids), None)
+        unused = [p for p in result.photos if p.id not in exclude_ids]
+        if not unused:
+            logger.info(
+                "Pexels query %r returned no unused photo for chapter %s",
+                current_query,
+                chapter.chapter_id,
+            )
+            continue
+        if first_choice is None:
+            first_choice = (unused[0], current_query)
+        if not check:
+            photo, query = unused[0], current_query
+            break
+        pool = [p for p in unused if p.id not in judged][:per_query]
+        if not pool:
+            continue
+        previews = []
+        for candidate in pool:
+            try:
+                previews.append((candidate, _pexels_preview_bytes(candidate)))
+            except Exception as exc:  # noqa: BLE001 - an unseen photo is simply not judged
+                logger.warning("Pexels preview %s unavailable: %s", candidate.id, exc)
+        judgement = judge_candidates(
+            [(c.id, data) for c, data in previews],
+            context or chapter_context(chapter),
+            settings,
+            vision,
+        )
+        vision_cost += judgement.cost_usd
+        judged.update(c.id for c in pool)
+        if judgement.error:
+            relevance = {"status": "error", "error": judgement.error}
+            photo, query = first_choice
+            break
+        relevance["model"] = judgement.model
+        for candidate in pool:
+            verdict = judgement.verdicts.get(candidate.id)
+            if judgement.is_rejected(candidate.id):
+                logger.info(
+                    "Vision check rejected Pexels %s for chapter %s: %s",
+                    candidate.id,
+                    chapter.chapter_id,
+                    verdict.reason,
+                )
+                rejected.append(
+                    {
+                        "pexels_id": candidate.id,
+                        "alt_text": getattr(candidate, "alt", ""),
+                        "search_query": current_query,
+                        "reason": verdict.reason,
+                    }
+                )
+            elif photo is None:
+                photo, query = candidate, current_query
+                relevance["status"] = "fit"
+                relevance["reason"] = verdict.reason if verdict else "not judged"
         if photo is not None:
             break
-        logger.info(
-            "Pexels query %r returned no unused photo for chapter %s",
-            query,
-            chapter.chapter_id,
-        )
-    else:
+    if photo is None and first_choice is not None:
+        photo, query = first_choice
+        if check:
+            relevance["status"] = "all_rejected"
+            logger.warning(
+                "Vision check rejected every Pexels candidate for chapter %s%s; "
+                "keeping the first search result %s",
+                chapter.chapter_id,
+                f" beat {beat_index}" if beat_index else "",
+                photo.id,
+            )
+    if photo is None:
         raise RuntimeError(f"Pexels returned no fallback image for queries {queries!r}")
+    if check:
+        relevance["rejected"] = rejected
+        relevance["cost_usd"] = round(vision_cost, 6)
 
     suffix = f"_b{beat_index}" if beat_index else ""
     filename = f"{chapter.chapter_id}_{_slugify_filename_part(chapter.title)}{suffix}_pexels.jpg"
@@ -377,10 +459,27 @@ def _generate_pexels_fallback(
             "search_query": query,
             "alt_text": photo.alt,
             "downloaded_at": _utcnow().isoformat(),
-            "cost_usd": 0.0,
+            "cost_usd": round(vision_cost, 6),
             **({"beat_index": beat_index} if beat_index else {}),
+            **({"relevance_check": relevance} if check else {}),
         },
     )
+
+
+def _pexels_preview_bytes(photo) -> bytes:
+    """A small rendition of a Pexels photo for the vision check."""
+    import requests
+
+    url = (
+        getattr(photo, "src_large", "")
+        or getattr(photo, "src_landscape", "")
+        or getattr(photo, "src_large2x", "")
+    )
+    if not url:
+        raise ValueError("photo has no preview URL")
+    response = requests.get(url, timeout=30)
+    response.raise_for_status()
+    return response.content
 
 
 def _free_media_entry(
@@ -555,6 +654,9 @@ def generate_images(
         pass
 
     _weather_cfg: dict = (_profile.stage_config.get("weather", {}) if _profile else {}) or {}
+    _vision_cfg = VisionCheckConfig.from_profile(
+        _imagegen_cfg, getattr(_profile, "prompt_namespace", None)
+    )
 
     output_dir = Path(settings.outputs_dir) / episode_id / "images"
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -910,6 +1012,8 @@ def generate_images(
                                     output_dir,
                                     settings,
                                     query=_stock_query_from_prompt(image_prompt) or None,
+                                    vision=_vision_cfg,
+                                    context=chapter_context(chapter),
                                 )
                             else:
                                 image_entry = _generate_single_image(
@@ -1028,7 +1132,10 @@ def generate_images(
                                         for entry in image_entries
                                         if entry.chapter_id == chapter.chapter_id
                                     ),
+                                    vision=_vision_cfg,
+                                    context=chapter_context(chapter, beat.get("text")),
                                 )
+                                total_cost += beat_entry.metadata.get("cost_usd", 0.0)
                                 image_entries.append(beat_entry)
                                 _create_media_asset_record(
                                     session, episode_id, beat_entry, prompt_version.id
@@ -1152,9 +1259,7 @@ def generate_images(
                 category = permanent[0]
             else:
                 category = (
-                    chapter_categories[0]
-                    if chapter_categories
-                    else ErrorCategory.TRANSIENT_SERVER
+                    chapter_categories[0] if chapter_categories else ErrorCategory.TRANSIENT_SERVER
                 )
             detail = "; ".join(
                 f"{chapter_id}: {message}"

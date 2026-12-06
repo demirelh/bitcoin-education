@@ -109,6 +109,16 @@ stage_config:
     # b_roll chapters first try a freely licensed photograph of the person,
     # place or topic (curated collection, Wikidata); generation only follows.
     free_media_first: true
+    # Stock photos (chapter and presenter-block pictures) are shown to a vision
+    # model before use; pictures with wrong-country cues (US "VOTE" stickers),
+    # the wrong event type or readable text are skipped. One call judges up to
+    # max_candidates photos; API errors keep the unchecked pick. The Copilot CLI
+    # opens the downscaled pictures with its view tool (subscription, no API credit).
+    vision_check:
+      enabled: true
+      provider: copilot_cli
+      model: claude-sonnet-5.5
+      max_candidates: 4
     deterministic_exact_data: true
     prompt_template: imagegen_news.md
     style_prefix: "Photorealistic editorial news photograph, documentary photojournalism, natural light, shallow depth of field. Neutral, journalistic tone, restrained blue and white colour palette. Show the subject of the story on location. Never a television studio, never a news desk, never a presenter or anchor, never a person addressing the camera, and never a flat vector illustration. Absolutely no readable text, no captions, no headlines, no lower thirds, no station logos, no channel names, no watermarks and no signage of any kind anywhere in the image. "

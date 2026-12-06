@@ -619,6 +619,11 @@ def rank_candidates(
             pass
     total_cost += intent_result.cost_usd
 
+    from btcedu.core.image_relevance import VisionCheckConfig
+
+    _imagegen_cfg = (_profile.stage_config.get("imagegen", {}) if _profile else {}) or {}
+    vision_cfg = VisionCheckConfig.from_profile(_imagegen_cfg, _prompt_ns)
+
     selected_so_far: set[int] = set()  # track selected Pexels IDs across chapters
 
     for ch_id, ch_data in chapters_data.items():
@@ -768,6 +773,10 @@ def rank_candidates(
             rankings = _parse_ranking_response(response.text, candidates)
             _apply_rankings(candidates, rankings)
             _validate_and_adjust_selection(candidates, ch_intents, selected_so_far)
+            if vision_cfg.enabled:
+                total_cost += _vision_adjust_selection(
+                    candidates, chapter, output_base, settings, vision_cfg, selected_so_far, session
+                )
             ch_data["pinned_by"] = "llm_rank"
             ch_data["intents"] = intents
             # Track selected Pexels ID for dedup
@@ -1134,6 +1143,81 @@ def _validate_and_adjust_selection(
                 current.get("pexels_id"),
                 alt.get("pexels_id"),
             )
+
+
+def _vision_adjust_selection(
+    candidates: list[dict],
+    chapter,
+    output_base: Path,
+    settings: Settings,
+    vision_cfg,
+    selected_so_far: set,
+    session: Session | None = None,
+) -> float:
+    """Look at the top-ranked photos and move the selection off pictures that do not fit.
+
+    The selected photo and the next best ones (by rank) are judged in one vision
+    call. Each judged candidate gets ``vision_fit``/``vision_reason``; a rejected
+    selection moves to the best-ranked fitting photo. If none fits, or the check
+    fails, the selection is left as it was. Returns the call's cost.
+    """
+    from btcedu.core.image_relevance import chapter_context, judge_candidates
+
+    selected = next((c for c in candidates if c.get("selected")), None)
+    if selected is None or selected.get("asset_type", "photo") != "photo":
+        return 0.0
+    photos = sorted(
+        (
+            c
+            for c in candidates
+            if c.get("asset_type", "photo") == "photo"
+            and c.get("local_path")
+            and (output_base / c["local_path"]).exists()
+        ),
+        key=lambda c: (not c.get("selected"), c.get("rank", 999)),
+    )[: vision_cfg.max_candidates]
+    if selected not in photos:
+        return 0.0
+    judgement = judge_candidates(
+        [(c["pexels_id"], output_base / c["local_path"]) for c in photos],
+        chapter_context(chapter),
+        settings,
+        vision_cfg,
+        session=session,
+    )
+    if judgement.error:
+        return judgement.cost_usd
+    for c in photos:
+        verdict = judgement.verdicts.get(c["pexels_id"])
+        if verdict is not None:
+            c["vision_fit"] = verdict.fit
+            c["vision_reason"] = verdict.reason
+    if not judgement.is_rejected(selected["pexels_id"]):
+        return judgement.cost_usd
+    alternatives = [
+        c
+        for c in photos
+        if c is not selected
+        and c.get("vision_fit") is True
+        and c.get("pexels_id") not in selected_so_far
+        and not c.get("trap_flag")
+    ]
+    if alternatives:
+        selected["selected"] = False
+        alternatives[0]["selected"] = True
+        logger.warning(
+            "Vision check rejected Pexels %s (%s) — replaced with %s",
+            selected.get("pexels_id"),
+            selected.get("vision_reason", ""),
+            alternatives[0].get("pexels_id"),
+        )
+    else:
+        logger.warning(
+            "Vision check rejected Pexels %s (%s) but no fitting alternative; keeping it",
+            selected.get("pexels_id"),
+            selected.get("vision_reason", ""),
+        )
+    return judgement.cost_usd
 
 
 def _parse_ranking_response(response_text: str, candidates: list[dict]) -> list[dict]:

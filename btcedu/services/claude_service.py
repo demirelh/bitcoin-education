@@ -302,6 +302,145 @@ def _call_anthropic(
     )
 
 
+def call_claude_vision(
+    system_prompt: str,
+    user_message: str,
+    images: list[bytes],
+    settings,
+    max_tokens: int = 1024,
+    model_override: str | None = None,
+    provider_override: str | None = None,
+    dry_run_path: Path | None = None,
+) -> ClaudeResponse:
+    """Send *user_message* plus JPEG *images* (in order) to a vision-capable model.
+
+    Anthropic and OpenAI receive the images inline (base64). The Copilot CLI
+    gets them as files in a private temporary directory that its ``view`` tool
+    may read. GitHub Models has no image route here and falls back to
+    Anthropic, or OpenAI without an Anthropic key. Callers pass already
+    downscaled JPEG bytes. Provider SDK retries are limited to one: the check is
+    optional and must not hold the stage up.
+    """
+    import base64
+
+    if settings.dry_run:
+        return _write_dry_run(
+            system_prompt,
+            f"{user_message}\n\n[{len(images)} image(s) omitted in dry-run]",
+            settings,
+            dry_run_path,
+        )
+
+    provider = provider_override or getattr(settings, "llm_provider", "anthropic")
+    if provider == "copilot_cli":
+        return _call_copilot_cli_vision(
+            system_prompt, user_message, images, settings, model_override=model_override
+        )
+    if provider not in {"anthropic", "openai"}:
+        provider = "anthropic" if getattr(settings, "anthropic_api_key", "") else "openai"
+    if provider == "anthropic" and not getattr(settings, "anthropic_api_key", ""):
+        raise ValueError("Vision call via Anthropic requires ANTHROPIC_API_KEY")
+    if provider == "openai" and not getattr(settings, "openai_api_key", ""):
+        raise ValueError("Vision call via OpenAI requires OPENAI_API_KEY")
+    retries = min(int(getattr(settings, "max_retries", 1)), 1)
+    encoded = [base64.b64encode(data).decode("ascii") for data in images]
+
+    if provider == "openai":
+        from openai import OpenAI
+
+        model = model_override or getattr(settings, "openai_llm_model", "gpt-4o")
+        client = OpenAI(api_key=settings.openai_api_key, max_retries=retries)
+        content: list[dict] = [{"type": "text", "text": user_message}]
+        content.extend(
+            {
+                "type": "image_url",
+                "image_url": {"url": f"data:image/jpeg;base64,{b64}", "detail": "low"},
+            }
+            for b64 in encoded
+        )
+        response = client.chat.completions.create(
+            model=model,
+            max_tokens=max_tokens,
+            temperature=0,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": content},
+            ],
+        )
+        text = response.choices[0].message.content or ""
+        input_tokens = response.usage.prompt_tokens
+        output_tokens = response.usage.completion_tokens
+    else:
+        from anthropic import Anthropic
+
+        model = model_override or settings.claude_model
+        client = Anthropic(api_key=settings.anthropic_api_key, max_retries=retries)
+        content = []
+        for index, b64 in enumerate(encoded, start=1):
+            content.append({"type": "text", "text": f"Image {index}:"})
+            content.append(
+                {
+                    "type": "image",
+                    "source": {"type": "base64", "media_type": "image/jpeg", "data": b64},
+                }
+            )
+        content.append({"type": "text", "text": user_message})
+        response = client.messages.create(
+            model=model,
+            max_tokens=max_tokens,
+            temperature=0,
+            system=system_prompt,
+            messages=[{"role": "user", "content": content}],
+        )
+        text = "".join(block.text for block in response.content if block.type == "text")
+        input_tokens = response.usage.input_tokens
+        output_tokens = response.usage.output_tokens
+
+    cost = calculate_cost(input_tokens, output_tokens, provider=provider)
+    logger.info(
+        "Vision call (%s, %d image(s)): %d in / %d out tokens, $%.4f (%s)",
+        provider,
+        len(images),
+        input_tokens,
+        output_tokens,
+        cost,
+        model,
+    )
+    return ClaudeResponse(
+        text=text,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cost_usd=cost,
+        model=model,
+    )
+
+
+def _call_copilot_cli_vision(
+    system_prompt: str,
+    user_message: str,
+    images: list[bytes],
+    settings,
+    model_override: str | None = None,
+) -> ClaudeResponse:
+    """Copilot CLI route of :func:`call_claude_vision`: the model opens the files itself."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory(prefix="btcedu-vision-") as folder:
+        paths = []
+        for index, data in enumerate(images, start=1):
+            path = Path(folder) / f"image_{index}.jpg"
+            path.write_bytes(data)
+            paths.append(path)
+        listing = "\n".join(f"Image {i}: {path}" for i, path in enumerate(paths, start=1))
+        task = (
+            f"Open each of these {len(paths)} image files with the view tool and look at "
+            f"them before answering:\n{listing}\n\n{user_message}"
+        )
+        return _call_copilot_cli(
+            system_prompt, task, settings, json_mode=True, model_override=model_override
+        )
+
+
 def _call_copilot_cli(
     system_prompt: str,
     user_message: str,

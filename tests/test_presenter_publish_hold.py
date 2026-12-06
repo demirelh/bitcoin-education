@@ -122,3 +122,13 @@ class TestPublishStage:
         assert "wrong institution" in result.detail
         publish.assert_not_called()
         review.assert_called_once()
+
+    def test_a_profile_may_let_the_presenter_publish_itself(self, db_session, episode, settings):
+        _write_manifest(settings, [{"scene_id": "s1", "avatar_clip": "anchor/s1.webm"}])
+
+        with patch("btcedu.core.pipeline._presenter_publish_unattended", return_value=True):
+            result, publish, review = self._run(db_session, episode, settings)
+
+        assert result.status == "success"
+        publish.assert_called_once()
+        review.assert_not_called()

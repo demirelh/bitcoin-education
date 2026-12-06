@@ -233,9 +233,7 @@ class TestWhenTheGateStandsAside:
         result = _run_stage(session, episode, settings, "review_gate_anchor")
         assert result.status == "skipped"
 
-    def test_an_episode_without_presenter_scenes_walks_through(
-        self, session, settings, episode
-    ):
+    def test_an_episode_without_presenter_scenes_walks_through(self, session, settings, episode):
         _seed(
             session,
             settings,
@@ -298,11 +296,51 @@ class TestWhenTheGateHolds:
     def test_auto_approve_reviews_does_not_open_this_gate(self, session, settings, episode):
         """The editorial gates may run unattended; the face on air may not."""
         _seed(session, settings)
-        with patch(
-            "btcedu.core.pipeline._profile_pipeline_flags", return_value=(True, False)
+        with patch("btcedu.core.pipeline._profile_pipeline_flags", return_value=(True, False)):
+            result = _run_stage(session, episode, settings, "review_gate_anchor")
+        assert result.status == "review_pending"
+
+
+class TestAutomaticApproval:
+    """With ``auto_approve_after_checks`` the clips approve themselves once inspected."""
+
+    def _run(self, session, settings, episode, passed):
+        from btcedu.core.anchor_autocheck import AutoCheckResult
+
+        check = AutoCheckResult(checked_scenes=2)
+        if not passed:
+            check.problems.append("sc_001: Bild steht still")
+        with (
+            patch("btcedu.core.pipeline._presenter_auto_approve", return_value=True),
+            patch(
+                "btcedu.core.anchor_autocheck.check_presenter_clips", return_value=check
+            ) as checker,
+        ):
+            result = _run_stage(session, episode, settings, "review_gate_anchor")
+        return result, checker
+
+    def test_clean_clips_are_approved_without_a_person(self, session, settings, episode):
+        _seed(session, settings)
+        result, checker = self._run(session, settings, episode, passed=True)
+        assert result.status == "success"
+        assert "automatically" in result.detail
+        checker.assert_called_once()
+        assert _run_stage(session, episode, settings, "review_gate_anchor").status == "success"
+
+    def test_a_failed_check_still_waits_for_a_person(self, session, settings, episode):
+        _seed(session, settings)
+        result, _ = self._run(session, settings, episode, passed=False)
+        assert result.status == "review_pending"
+
+    def test_without_the_profile_switch_nothing_is_inspected(self, session, settings, episode):
+        _seed(session, settings)
+        with (
+            patch("btcedu.core.pipeline._presenter_auto_approve", return_value=False),
+            patch("btcedu.core.anchor_autocheck.check_presenter_clips") as checker,
         ):
             result = _run_stage(session, episode, settings, "review_gate_anchor")
         assert result.status == "review_pending"
+        checker.assert_not_called()
 
 
 class TestTheRendererIsFailClosed:

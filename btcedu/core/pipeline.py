@@ -211,13 +211,66 @@ def _render_shows_presenter(settings: Settings, episode: Episode) -> bool:
     return any(scene.get("avatar_clip") for scene in manifest.get("scenes") or [])
 
 
+def _anchor_flag(settings: Settings, episode: Episode, name: str) -> bool:
+    try:
+        from btcedu.core.anchor_config import resolve_anchor_config
+
+        profile = getattr(episode, "content_profile", "") or "bitcoin_podcast"
+        return bool(getattr(resolve_anchor_config(profile, settings), name, False))
+    except Exception:  # noqa: BLE001 - unknown means a person decides
+        return False
+
+
+def _presenter_publish_unattended(settings: Settings, episode: Episode) -> bool:
+    return _anchor_flag(settings, episode, "publish_unattended")
+
+
+def _presenter_auto_approve(settings: Settings, episode: Episode) -> bool:
+    return _anchor_flag(settings, episode, "auto_approve_after_checks")
+
+
 def _publish_hold_reason(settings: Settings, episode: Episode) -> str | None:
     """Why this episode must not upload itself even though the profile auto-publishes."""
-    if _render_shows_presenter(settings, episode):
+    if _render_shows_presenter(settings, episode) and not _presenter_publish_unattended(
+        settings, episode
+    ):
         return "the AI presenter is on screen"
     from btcedu.core.qa_reviewer import adjudication_publish_hold
 
     return adjudication_publish_hold(settings, episode.episode_id)
+
+
+def _auto_approve_presenter(session, episode: Episode, settings: Settings, state) -> str:
+    """Approve the presenter clips when the profile allows it and every check passes.
+
+    Returns the approval note, or "" when a person still has to look.
+    """
+    from btcedu.core.anchor_review import approve
+
+    if not _presenter_auto_approve(settings, episode):
+        return ""
+    if state.blockers:
+        return ""
+    try:
+        from btcedu.core.anchor_autocheck import check_presenter_clips
+
+        result = check_presenter_clips(settings, episode.episode_id)
+    except Exception as exc:  # noqa: BLE001 - a crashed check is no approval
+        logger.warning("Presenter auto-check crashed for %s: %s", episode.episode_id, exc)
+        return ""
+    if not result.passed:
+        logger.info(
+            "Presenter clips of %s wait for a person: %s", episode.episode_id, result.summary()
+        )
+        return ""
+    approve(
+        session,
+        episode.episode_id,
+        settings,
+        notes=result.summary(),
+        operator_ref="auto-check",
+    )
+    return result.summary()
 
 
 def _profile_pipeline_flags(settings: Settings, episode: Episode) -> tuple[bool, bool]:
@@ -407,11 +460,7 @@ def _mark_orphaned_pipeline_runs_interrupted(session: Session) -> int:
     RUNNING row at this point. The episode status remains unchanged; the next
     idempotent stage resumes from that durable status.
     """
-    orphaned = (
-        session.query(PipelineRun)
-        .filter(PipelineRun.status == RunStatus.RUNNING)
-        .all()
-    )
+    orphaned = session.query(PipelineRun).filter(PipelineRun.status == RunStatus.RUNNING).all()
     if not orphaned:
         return 0
 
@@ -1560,6 +1609,14 @@ def _run_stage(
                 )
 
             task = ensure_review_task(session, episode.episode_id, settings)
+            auto_note = _auto_approve_presenter(session, episode, settings, state)
+            if auto_note:
+                return StageResult(
+                    "review_gate_anchor",
+                    "success",
+                    time.monotonic() - t0,
+                    detail=f"presenter clips approved automatically ({auto_note})",
+                )
             elapsed = time.monotonic() - t0
             detail = f"awaiting avatar review (task {task.id})"
             if state.blockers:
@@ -1615,9 +1672,7 @@ def _run_stage(
                 _final_review_blocked = True
                 _final_review_detail = "render inputs changed since the render"
                 _final_review_error = f"[integrity] {exc}"
-                logger.warning(
-                    "Final review blocked for %s: %s", episode.episode_id, exc
-                )
+                logger.warning("Final review blocked for %s: %s", episode.episode_id, exc)
             except Exception as exc:  # noqa: BLE001 - fail closed on a checker crash
                 _final_review_blocked = True
                 _final_review_detail = f"render input verification crashed: {exc}"

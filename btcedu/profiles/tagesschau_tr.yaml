@@ -309,6 +309,13 @@ stage_config:
     # checked by a person. Turning this off is a deliberate decision, not a
     # side effect of running the rest of the pipeline hands-free.
     review_required: true
+    # The operator decided (2026-12-06) that the pipeline approves the clips
+    # itself when `anchor_autocheck` passes every scene (presenter present and
+    # freed, moving, speaking, clip long enough); a failed check still waits
+    # for a person. The presenter render then uploads like any bulletin, under
+    # the profile's privacy (unlisted).
+    auto_approve_after_checks: true
+    publish_unattended: true
     # One outfit for now: Shirley (front and side templates). Further looks are
     # added here with their template IDs and `active: true`; rotation then
     # spends the least recently used one first.

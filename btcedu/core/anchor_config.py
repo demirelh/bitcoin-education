@@ -119,6 +119,12 @@ class AnchorConfig:
     #: gates may still want a person to look at the face on screen, and the two
     #: decisions have nothing to do with each other.
     review_required: bool = False
+    #: With ``review_required``: the pipeline approves the clips itself once
+    #: ``anchor_autocheck`` finds nothing; a failed check still waits for a person.
+    auto_approve_after_checks: bool = False
+    #: A render showing the presenter may upload itself (still under the
+    #: profile's privacy setting) instead of waiting for a publish approval.
+    publish_unattended: bool = False
     #: "api" orders clips through the API wallet, "web" through the web app's
     #: plan credits (``HeyGenWebService``). Status and download use the API either way.
     submit_via: str = "api"
@@ -192,8 +198,7 @@ def parse_looks(raw) -> tuple[PresenterLook, ...]:
     duplicates = {value for value in active_ids if active_ids.count(value) > 1}
     if duplicates:
         raise ValueError(
-            "Active anchor looks must have unique avatar_look_id; "
-            f"duplicated: {sorted(duplicates)}"
+            f"Active anchor looks must have unique avatar_look_id; duplicated: {sorted(duplicates)}"
         )
     placeholders = [look.name for look in active if look.is_placeholder]
     if placeholders:
@@ -409,9 +414,7 @@ def _resolve_heygen(profile_config: dict, settings: Settings, max_cost_usd: floa
         MAX_POLL_TIMEOUT_SECONDS,
     )
     if poll_timeout_seconds <= poll_interval_seconds:
-        raise ValueError(
-            "Anchor poll_timeout_seconds must be larger than poll_interval_seconds"
-        )
+        raise ValueError("Anchor poll_timeout_seconds must be larger than poll_interval_seconds")
 
     rotation_strategy = (
         str(profile_config.get("rotation_strategy") or "least_recently_used").strip().lower()
@@ -444,6 +447,8 @@ def _resolve_heygen(profile_config: dict, settings: Settings, max_cost_usd: floa
         studio=parse_studio(profile_config.get("studio")),
         rights=parse_rights(profile_config.get("rights")),
         review_required=_as_bool(profile_config.get("review_required"), False),
+        auto_approve_after_checks=_as_bool(profile_config.get("auto_approve_after_checks"), False),
+        publish_unattended=_as_bool(profile_config.get("publish_unattended"), False),
         submit_via=submit_via,
         batch_orders=_as_bool(profile_config.get("batch_orders"), False),
         batch_max_seconds=_bounded_float(

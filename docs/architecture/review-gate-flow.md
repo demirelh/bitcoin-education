@@ -64,6 +64,13 @@ the final publish approval remain explicit safety boundaries. For
 `tagesschau_tr`, `auto_publish: false` means review approval never uploads by
 itself.
 
+Automatic render approvals bind the current `draft.mp4` bytes. After a re-render,
+Gate 3 records a fresh approval only after its render-input and weather checks
+succeed. A pipeline publish retry at APPROVED re-enters these checks if the
+render approval is stale; unchanged videos reuse their approval. The old approval
+remains intact and the publisher still rejects mismatched artifacts. Manual
+profiles do not gain automatic approval.
+
 ## Key functions
 
 - `btcedu/core/reviewer.py`: `create_review_task()`, `approve_review()`, `reject_review()`, `request_changes()`, `has_approved_review()`, `has_pending_review()`

@@ -39,6 +39,8 @@ Each v2 stage module follows the same pattern:
   profile pipeline, while multi-stage runs stop after chapterize. Its temporary
   workspace lives under `outputs_dir/.regression-workspaces`, not the small
   system `/tmp` tmpfs used on the Raspberry Pi.
+  Rebinding paths preserves stale approval hashes; publish-only replay forces
+  dry-run and resets PUBLISHED to APPROVED only in the cloned database.
 - `copilot_fix.py` — `start_copilot_fix()`: one-shot autonomous repair of a failed stage in a detached tmux session (`copilotfix`). Called from the failure branch of `run_episode_pipeline()`, at most once per distinct error (marker `provenance/copilot_fixes.json`), never in dry-run and disabled via `copilot_auto_fix_enabled`
 - `weather/` — deterministic Tagesschau weather subsystem: `detector.py` (is this a weather chapter?), `extractor.py` (claims from approved narration), `scene_planner.py`, `renderer.py` (HTML/SVG → headless Chromium → PNG/MP4), `validator.py` (claims must be narration-backed), `models.py`, `lexicon.py`, `dates.py` (absolute Turkish date labels), `cities.py` (map projection), `templates/`, `assets/`
 - `image_generator.py` — per-chapter pictures. On a provider error the chapter is retried with the profile's `fallback_provider`; if it still has no file the stage **fails** instead of writing a `*_failed.png` entry. The failure is re-classified from the underlying provider error (via `classify_error()`) instead of being hardcoded to `server_error`: a 401/403 from every configured provider is reported as `auth_error` ("Check .env for correct API keys") and a 402 as `quota_exhausted` ("Add credits"), not as a transient error that auto-resolves, and the per-chapter error text is included in the message. When chapters fail for different reasons, an actionable credential/billing category outranks an `unknown` one. Manifest and provenance are written first, so a rerun regenerates only the missing chapters (`_chapters_needing_regen`). A free-media chapter still gets its presenter-block pictures; a block whose
@@ -102,6 +104,9 @@ Each v2 stage module follows the same pattern:
   test/production target separation. A current artifact-bound `translation_qa`
   approval covers a non-green gate and its open critical findings without
   rewriting their lifecycle statuses; gate/narration edits invalidate approval.
+  Automatic render approvals are artifact-bound. Pipeline publish retries after
+  a re-render rerun Gate 3's input/weather checks before recording a new approval,
+  leaving the old approval and publisher integrity checks unchanged.
   Successful PublishJobs are idempotent per
   target; test uploads stay private/independent, while production persists the
   YouTube ID before fallible central reconciliation. An `UPLOADING` job without

@@ -1630,9 +1630,10 @@ def _run_stage(
 
         elif stage_name == "review_gate_3":
             from btcedu.core.reviewer import (
-                auto_approve_stage,
+                approve_stage_for_artifacts,
                 create_review_task,
                 has_approved_review,
+                has_approved_review_for_artifacts,
                 has_pending_review,
             )
 
@@ -1755,7 +1756,17 @@ def _run_stage(
             if auto_approve or has_approved_review(session, episode.episode_id, "render"):
                 if auto_approve:
                     draft = Path(settings.outputs_dir) / episode.episode_id / "render" / "draft.mp4"
-                    auto_approve_stage(session, episode.episode_id, "render", [str(draft)])
+                    artifacts = [str(draft)]
+                    if not has_approved_review_for_artifacts(
+                        session, episode.episode_id, "render", artifacts
+                    ):
+                        approve_stage_for_artifacts(
+                            session,
+                            episode.episode_id,
+                            "render",
+                            artifacts,
+                            notes="auto-approved: profile auto_approve_reviews enabled",
+                        )
                 # Set episode status to APPROVED (final state before publish)
                 episode.status = EpisodeStatus.APPROVED
                 session.commit()
@@ -1807,7 +1818,7 @@ def _run_stage(
             )
 
         elif stage_name == "publish":
-            _, auto_publish = _profile_pipeline_flags(settings, episode)
+            auto_approve, auto_publish = _profile_pipeline_flags(settings, episode)
             hold_reason = _publish_hold_reason(settings, episode) if auto_publish else None
             if hold_reason:
                 logger.info(
@@ -1869,6 +1880,25 @@ def _run_stage(
                         time.monotonic() - t0,
                         detail=f"older than {max_age_h} h; publish explicitly if wanted",
                     )
+
+            # A retry at APPROVED skips gate 3, even if a later render replaced
+            # its video. Recheck that gate, not just its hash, before auto-approval.
+            if auto_approve and episode.status == EpisodeStatus.APPROVED:
+                from btcedu.core.reviewer import has_approved_review_for_artifacts
+
+                draft = Path(settings.outputs_dir) / episode.episode_id / "render" / "draft.mp4"
+                if not has_approved_review_for_artifacts(
+                    session, episode.episode_id, "render", [str(draft)]
+                ):
+                    review = _run_stage(session, episode, settings, "review_gate_3")
+                    if review.status != "success":
+                        return StageResult(
+                            "publish",
+                            review.status,
+                            time.monotonic() - t0,
+                            detail=review.detail,
+                            error=review.error,
+                        )
 
             from btcedu.core.publisher import publish_video
 

@@ -82,6 +82,66 @@ def failed_episode(db_session):
     return ep
 
 
+@pytest.mark.parametrize("checker_fails", [False, True])
+def test_publish_retry_rechecks_rerendered_auto_approval(
+    db_session, new_episode, tmp_path, checker_fails
+):
+    from btcedu.core.final_review import FinalReviewResult
+    from btcedu.core.publisher import PublishResult, _check_artifact_integrity
+    from btcedu.core.reviewer import auto_approve_stage
+    from btcedu.models.review import ReviewTask
+
+    settings = _make_settings(tmp_path)
+    new_episode.pipeline_version = 2
+    new_episode.content_profile = "tagesschau_tr"
+    new_episode.status = EpisodeStatus.APPROVED
+    db_session.commit()
+    draft = Path(settings.outputs_dir) / new_episode.episode_id / "render" / "draft.mp4"
+    draft.parent.mkdir(parents=True)
+    draft.write_bytes(b"previous render")
+    old_review = auto_approve_stage(db_session, new_episode.episode_id, "render", [str(draft)])
+    old_hash = old_review.artifact_hash
+    draft.write_bytes(b"rerendered video")
+    assert not _check_artifact_integrity(db_session, new_episode, settings).passed
+
+    def publish(session, episode_id, settings, force=False):
+        assert _check_artifact_integrity(session, new_episode, settings).passed
+        return PublishResult(episode_id=episode_id, dry_run=True)
+
+    with (
+        patch("btcedu.core.pipeline._profile_pipeline_flags", return_value=(True, True)),
+        patch("btcedu.core.publisher.generate_metadata_suggestion"),
+        patch("btcedu.core.render_input_collector.require_episode_inputs_intact") as inputs,
+        patch(
+            "btcedu.core.final_review.run_weather_video_checks",
+            return_value=FinalReviewResult(),
+            side_effect=RuntimeError("checker failed") if checker_fails else None,
+        ) as weather,
+        patch("btcedu.core.publisher.publish_video", side_effect=publish) as upload,
+    ):
+        result = _run_stage(db_session, new_episode, settings, "publish", force=True)
+        assert inputs.call_count == weather.call_count == 1
+        if checker_fails:
+            assert result.status == "failed"
+            assert "checker failed" in result.error
+            upload.assert_not_called()
+            assert not _check_artifact_integrity(db_session, new_episode, settings).passed
+        else:
+            assert result.status == "success"
+            upload.assert_called_once()
+            assert _check_artifact_integrity(db_session, new_episode, settings).passed
+            # An unchanged render must not create another automatic approval.
+            _run_stage(db_session, new_episode, settings, "review_gate_3")
+
+    reviews = (
+        db_session.query(ReviewTask)
+        .filter_by(episode_id=new_episode.episode_id, stage="render")
+        .all()
+    )
+    assert len(reviews) == (1 if checker_fails else 2)
+    assert old_review.artifact_hash == old_hash
+
+
 # ── RunEpisodePipeline ───────────────────────────────────────────
 
 

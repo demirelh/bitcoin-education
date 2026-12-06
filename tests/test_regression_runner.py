@@ -5,7 +5,11 @@ from unittest.mock import patch
 
 from btcedu.config import Settings
 from btcedu.core.pipeline import StageResult
-from btcedu.core.regression_runner import _recent_episode_ids, run_recent_episode_regression
+from btcedu.core.regression_runner import (
+    _rebind_review_artifacts,
+    _recent_episode_ids,
+    run_recent_episode_regression,
+)
 from btcedu.core.reviewer import _compute_artifact_hash, has_approved_review_for_artifacts
 from btcedu.db import get_session_factory, init_db
 from btcedu.models.episode import Episode, EpisodeStatus
@@ -163,7 +167,7 @@ def test_publish_only_regression_forces_dry_run(tmp_path):
                 title=episode_id,
                 url=f"https://example.com/{episode_id}",
                 published_at=now - timedelta(days=index),
-                status=EpisodeStatus.APPROVED,
+                status=EpisodeStatus.PUBLISHED,
                 pipeline_version=2,
                 content_profile="tagesschau_tr",
             )
@@ -181,6 +185,7 @@ def test_publish_only_regression_forces_dry_run(tmp_path):
 
     def fake_run_stage(isolated_session, episode, isolated_settings, stage_name, force=False):
         assert isolated_settings.dry_run is True
+        assert episode.status == EpisodeStatus.APPROVED
         return StageResult(stage_name, "success", 0.0, detail="dry-run")
 
     with patch("btcedu.core.pipeline._run_stage", side_effect=fake_run_stage):
@@ -192,7 +197,41 @@ def test_publish_only_regression_forces_dry_run(tmp_path):
         )
 
     assert result.stages == ["publish"]
+    session.expire_all()
+    assert all(episode.status == EpisodeStatus.PUBLISHED for episode in session.query(Episode))
     session.close()
+
+
+def test_rebinding_does_not_approve_changed_render(db_session, tmp_path):
+    source = tmp_path / "source"
+    isolated = tmp_path / "isolated"
+    source.mkdir()
+    isolated.mkdir()
+    draft = source / "draft.mp4"
+    copy = isolated / "draft.mp4"
+    draft.write_bytes(b"approved render")
+    original_hash = _compute_artifact_hash([str(draft)])
+    task = ReviewTask(
+        episode_id="ep-rerendered",
+        stage="render",
+        status=ReviewStatus.APPROVED.value,
+        artifact_paths=json.dumps([str(draft)]),
+        artifact_hash=original_hash,
+    )
+    db_session.add(task)
+    db_session.commit()
+    draft.write_bytes(b"changed render")
+    copy.write_bytes(draft.read_bytes())
+
+    _rebind_review_artifacts(
+        db_session,
+        Settings(outputs_dir=str(source)),
+        Settings(outputs_dir=str(isolated)),
+    )
+
+    assert json.loads(task.artifact_paths) == [str(copy)]
+    assert task.artifact_hash == original_hash
+    assert not has_approved_review_for_artifacts(db_session, task.episode_id, "render", [str(copy)])
 
 
 def test_imagegen_regression_selects_recent_episodes_with_chapters(tmp_path):

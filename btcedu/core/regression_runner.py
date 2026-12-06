@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from btcedu.config import Settings
 from btcedu.db import get_session_factory
-from btcedu.models.episode import Episode
+from btcedu.models.episode import Episode, EpisodeStatus
 from btcedu.models.review import ReviewTask
 
 _IRREVERSIBLE_STAGES = frozenset({"publish"})
@@ -70,7 +70,7 @@ def _rebind_review_artifacts(
     isolated_settings: Settings,
 ) -> None:
     """Rebind copied review tasks to equivalent files in the isolated workspace."""
-    from btcedu.core.reviewer import _compute_artifact_hash
+    from btcedu.core.reviewer import _compute_artifact_hash, review_task_matches_artifacts
 
     roots = [
         (Path(source_settings.outputs_dir).resolve(), Path(isolated_settings.outputs_dir)),
@@ -103,8 +103,10 @@ def _rebind_review_artifacts(
             changed = True
         if not changed or not all(Path(path).exists() for path in rebound):
             continue
+        source_matches = review_task_matches_artifacts(task, artifact_paths)
         task.artifact_paths = json.dumps(rebound)
-        task.artifact_hash = _compute_artifact_hash(rebound)
+        if source_matches:
+            task.artifact_hash = _compute_artifact_hash(rebound)
     session.commit()
 
 
@@ -239,6 +241,8 @@ def run_recent_episode_regression(
             for episode in episodes:
                 episode.error_message = None
                 episode.retry_count = 0
+                if stages == ["publish"] and episode.status == EpisodeStatus.PUBLISHED:
+                    episode.status = EpisodeStatus.APPROVED
             session.commit()
 
             results: list[RegressionStageResult] = []

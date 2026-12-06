@@ -83,6 +83,11 @@ adjudicate its own retry's factual risks.
 **review_gate_3** additionally runs deterministic weather video checks
 (`core/final_review.py`: blank/freeze/stale frames, resolution, narration
 coverage). The checker is fail-closed — a crash blocks the gate.
+Automatic render approval is bound to the current video bytes. A publish retry
+after a re-render reruns Gate 3's safety checks before recording a fresh approval;
+it never rewrites the old approval or bypasses publish's integrity check.
+Publish-only regression replays force dry-run, retain stale approval hashes and
+reset already-published episodes to APPROVED only in the isolated database.
 
 **imagegen dispatch**: provider selection is profile-owned. `tagesschau_tr`
 routes primary generation through Flux or Ideogram and uses Pexels as the

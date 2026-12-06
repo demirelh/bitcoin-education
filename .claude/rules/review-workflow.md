@@ -18,6 +18,9 @@ paths:
   - review_gate_3 (after RENDERED) — final video plus fail-closed deterministic weather checks
   - a `publish` review task (created by `core/publisher.py`) guards the YouTube upload
 - Profiles with `auto_approve_reviews: true` (tagesschau_tr) pass the editorial gates unattended
+- Automatic render approval is artifact-bound: after a re-render, a publish retry
+  reruns Gate 3's input/weather checks before recording a new approval. Old approval
+  hashes are not rewritten, and publisher integrity checks are not bypassed.
 - Gates create ReviewTask records (status=PENDING) and pause the pipeline
 - Approval: `btcedu review approve ID` or POST `/api/reviews/<id>/approve`
 - Rejection with notes feeds back into re-processing

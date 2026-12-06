@@ -122,6 +122,10 @@ resume only when the **current** artifacts are approved, superseded reviews get
 `ReviewStatus.SUPERSEDED`. `review_gate_transcript_qa` and `review_gate_2` can
 be adjudicated automatically by an independent model when the profile enables
 it. `review_gate_3` runs deterministic weather video checks and is fail-closed.
+Automatic render approvals bind current video bytes. Publish retries after a
+re-render rerun Gate 3 before a new approval; publish integrity checks stay strict.
+Publish-only regression is dry-run, preserves stale approval hashes and resets
+PUBLISHED to APPROVED only in its cloned database.
 
 ## Cost Guard
 

@@ -86,7 +86,10 @@ class TestPublishStage:
             patch("btcedu.core.publisher.publish_video", publish),
             patch("btcedu.core.publisher.request_publish_review", review),
             patch("btcedu.core.publisher._publish_artifact_paths", return_value=[]),
-            patch("btcedu.core.reviewer.has_approved_review_for_artifacts", return_value=False),
+            patch(
+                "btcedu.core.reviewer.has_approved_review_for_artifacts",
+                side_effect=lambda _s, _e, stage, _a: stage == "render",
+            ),
         ):
             result = _run_stage(db_session, episode, settings, "publish")
         return result, publish, review

@@ -61,6 +61,22 @@ find data/outputs/EPISODE_ID/ -name "*.stale"
 
 ## Step 5: Retry
 
+For a publish `artifact_integrity` mismatch after a re-render, do not edit the
+approved hash. Profiles with automatic review and publishing rerun Gate 3's
+render-input/weather checks on retry and record a new approval only on success.
+Manual profiles still require a new review.
+
+Before committing, pushing or resuming a publish-stage Copilot fix, require:
+
+```bash
+btcedu regression-run --from-stage publish --only-stage --profile tagesschau_tr --count 3
+```
+
+This executes publish in dry-run against copied artifacts and a cloned database.
+Stale approval hashes remain stale; already-published episodes are reset to
+APPROVED only in the clone so the safety checks execute again. A failed regression
+means no commit, push or episode retry.
+
 ```bash
 # Clear error and retry
 btcedu retry --episode-id EPISODE_ID

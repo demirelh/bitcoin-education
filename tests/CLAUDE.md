@@ -51,6 +51,9 @@ job lifecycle tests, with every stage dependency mocked and the job awaited.
 ## Test File Organization
 
 - `test_<module>.py` — maps to `btcedu/core/<module>.py` or `btcedu/services/<module>.py`
+- `test_pipeline.py` / `test_regression_runner.py` — rerendered automatic approval
+  is refreshed only after Gate 3 succeeds; checker failures still block publish.
+  Isolated publish replay preserves stale hashes and never changes production status.
 - `test_web*.py` / `test_*_api.py` — Flask test client tests for web endpoints
 - `test_failover_*.py` — control-plane auth, mode/health policy, lease CAS,
   fencing, reconciliation, pipeline gating and dashboard proxy tests

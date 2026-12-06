@@ -45,6 +45,7 @@ from btcedu.core import key_facts
 from btcedu.core.anchor_fallback import PRESENTATION_AVATAR, PRESENTATION_VOICE_OVER
 from btcedu.core.avatar_integrity import require_intact
 from btcedu.core.scene_planner import (
+    CAMERA_ANCHOR_CLOSE,
     ROLE_ANCHOR,
     SCENE_PLAN_FILENAME,
     TEMPLATE_ANCHOR,
@@ -78,7 +79,7 @@ logger = logging.getLogger(__name__)
 # Bumped whenever the way a scene is cut or composited changes, so an upgrade
 # invalidates the cached scene segments rather than mixing two renderer
 # generations inside one episode.
-SCENE_RENDERER_VERSION = "1.1.0"
+SCENE_RENDERER_VERSION = "1.2.0"
 
 # Matches the headroom the beat path uses. The audio is laid over the joined
 # picture, so the picture must never be the shorter of the two.
@@ -87,6 +88,10 @@ SCENE_TAIL_HEADROOM_SECONDS = 0.15
 # The visual segment of a scene is silent by design; this is the tolerance the
 # final chapter is checked against.
 DURATION_TOLERANCE_SECONDS = 0.35
+
+# A cut to the close camera is only made on a real pause and never so close to
+# either end of the shot that one of the two halves flashes by.
+CUTAWAY_MIN_HALF_SECONDS = 5.0
 
 _STUDIO_TEMPLATES = (
     TEMPLATE_OPENING,
@@ -471,6 +476,7 @@ def scene_content_hash(
     audio_hash: str,
     duration: float,
     overlay_fingerprint: dict,
+    camera_cut: float = 0.0,
 ) -> str:
     """Fingerprint of one rendered scene.
 
@@ -496,6 +502,7 @@ def scene_content_hash(
             "focus_point": scene.focus_point,
             "overlays": overlay_fingerprint,
             "presentation_mode": ctx.presentation_mode,
+            "camera_cut": round(float(camera_cut), 3),
         },
         renderer_version=SCENE_RENDERER_VERSION,
     )
@@ -576,6 +583,9 @@ def render_scene_chapter(
     enhancement_kwargs,
     episode_offset_seconds: float = 0.0,
     lead_in_seconds: float = 0.0,
+    dissolve_seconds: float = 0.0,
+    previous_segment=None,
+    cutaway_min_seconds: float = 0.0,
 ) -> tuple[object, list[SceneRenderEntry]]:
     """Render one chapter scene by scene, then lay the original audio over it.
 
@@ -587,7 +597,9 @@ def render_scene_chapter(
         concatenate_segments,
         create_segment,
         create_video_segment,
+        extract_last_frame,
         generate_silent_audio,
+        join_with_dissolves,
         prepend_silence,
         probe_media,
         replace_audio_track,
@@ -601,6 +613,18 @@ def render_scene_chapter(
     durations = scene_durations(scenes, parts, duration - lead_in_seconds)
     durations[0] = round(durations[0] + lead_in_seconds, 3)
     durations[-1] = round(durations[-1] + SCENE_TAIL_HEADROOM_SECONDS, 3)
+
+    # The previous chapter's last picture dissolves into this one instead of
+    # the chapter fading up from black: the presenter hands over, nothing ends.
+    lead_frame: Path | None = None
+    if dissolve_seconds > 0 and previous_segment and Path(previous_segment).exists():
+        lead_frame = scenes_dir / f"{chapter.chapter_id}_lead.png"
+        try:
+            extract_last_frame(str(previous_segment), str(lead_frame))
+            fade_in_duration = 0.0
+        except RuntimeError as exc:
+            logger.warning("No dissolve into %s: %s", chapter.chapter_id, exc)
+            lead_frame = None
 
     audio_hash = _file_digest(Path(audio_path))
     notice = ""
@@ -657,6 +681,22 @@ def render_scene_chapter(
                 # Scenes of one batch clip share its hash; the window tells them apart.
                 avatar_clip_hash += f"@{avatar_window[0]:.3f}+{avatar_window[1]:.3f}"
 
+        camera_cut = 0.0
+        if (
+            studio is not None
+            and avatar_clip is not None
+            and cutaway_min_seconds > 0
+            and scene.template_id == TEMPLATE_ANCHOR
+            and CAMERA_ANCHOR_CLOSE in studio.cameras
+        ):
+            camera_cut = pick_camera_cut(
+                str(audio_path),
+                cursor - lead_in_seconds,
+                shot_duration,
+                cutaway_min_seconds,
+                lead=max(lead_in_seconds - cursor, 0.0),
+            )
+
         content_hash = scene_content_hash(
             ctx,
             scene,
@@ -665,6 +705,7 @@ def render_scene_chapter(
             audio_hash=audio_hash,
             duration=shot_duration,
             overlay_fingerprint=overlay_fingerprint,
+            camera_cut=camera_cut,
         )
 
         reused = _reuse_shot(shot_path, content_hash, probe_media)
@@ -675,9 +716,10 @@ def render_scene_chapter(
             silent_audio = scenes_dir / f"{chapter.chapter_id}_{scene.scene_id}.m4a"
             generate_silent_audio(str(silent_audio), duration=shot_duration)
             if studio is not None and avatar_clip is not None:
-                shot_overlays = key_facts.beside_presenter(
-                    shot_overlays, presenter_left_edge(studio, scene.template_id)
-                )
+                edges = [presenter_left_edge(studio, scene.template_id)]
+                if camera_cut:
+                    edges.append(presenter_left_edge(studio, CAMERA_ANCHOR_CLOSE))
+                shot_overlays = key_facts.beside_presenter(shot_overlays, min(edges))
             if studio is not None and avatar_clip is not None and notice:
                 shot_overlays = [*shot_overlays, _ai_notice_overlay(notice, font, shot_duration)]
             if studio is not None:
@@ -687,6 +729,7 @@ def render_scene_chapter(
                     scene=scene,
                     avatar_clip=avatar_clip,
                     avatar_window=avatar_window,
+                    camera_cut=camera_cut,
                     media=media,
                     silent_audio=silent_audio,
                     shot_path=shot_path,
@@ -744,9 +787,7 @@ def render_scene_chapter(
                 # own MP3 becomes the one and only track further down.
                 audio_source=_relative(ctx.base_dir, Path(audio_path)),
                 audio_parts=scene_audio_parts(scene, parts),
-                compositing_mode=(
-                    studio.alpha_mode if studio else "fullscreen_media"
-                ),
+                compositing_mode=(studio.alpha_mode if studio else "fullscreen_media"),
                 content_hash=content_hash,
                 size_bytes=shot_path.stat().st_size if shot_path.exists() else 0,
                 reused=reused,
@@ -767,7 +808,24 @@ def render_scene_chapter(
         )
 
     silent_chapter = scenes_dir / f"{chapter.chapter_id}_silent.mp4"
-    concatenate_segments(shot_paths, str(silent_chapter))
+    dissolve_before = [False] + [
+        dissolve_seconds > 0 and shows_presenter(ctx, a) != shows_presenter(ctx, b)
+        for a, b in zip(scenes, scenes[1:])
+    ]
+    if lead_frame is not None or any(dissolve_before):
+        join_with_dissolves(
+            list(zip(shot_paths, durations)),
+            dissolve_before,
+            str(silent_chapter),
+            dissolve_seconds=dissolve_seconds,
+            fps=settings.render_fps,
+            crf=settings.render_crf,
+            preset=settings.render_preset,
+            lead_frame=str(lead_frame) if lead_frame is not None else None,
+            timeout_seconds=settings.render_timeout_segment,
+        )
+    else:
+        concatenate_segments(shot_paths, str(silent_chapter))
     narration = Path(audio_path)
     if lead_in_seconds > 0:
         narration = scenes_dir / f"{chapter.chapter_id}_lead_in.wav"
@@ -781,6 +839,36 @@ def render_scene_chapter(
     )
     _verify_chapter_output(output_path, duration, probe_media)
     return result, entries
+
+
+def pick_camera_cut(
+    audio_path: str,
+    audio_start: float,
+    shot_duration: float,
+    min_seconds: float,
+    *,
+    lead: float = 0.0,
+) -> float:
+    """Seconds into a long presenter shot to cut to the close camera, or 0.
+
+    The cut lands on the speech pause nearest the middle, so the picture changes
+    between sentences the way a director would cut, never mid-word.
+    """
+    from btcedu.services.ffmpeg_service import detect_pauses
+
+    if shot_duration < max(min_seconds, 2 * CUTAWAY_MIN_HALF_SECONDS):
+        return 0.0
+    speech = shot_duration - lead
+    pauses = [lead + p for p in detect_pauses(audio_path, max(audio_start, 0.0), speech)]
+    usable = [
+        p
+        for p in pauses
+        if CUTAWAY_MIN_HALF_SECONDS <= p <= shot_duration - CUTAWAY_MIN_HALF_SECONDS
+    ]
+    if not usable:
+        return 0.0
+    middle = shot_duration / 2
+    return round(min(usable, key=lambda p: abs(p - middle)), 3)
 
 
 def _ai_notice_overlay(text: str, font: str, duration: float):
@@ -886,6 +974,7 @@ def _render_studio_shot(
     create_segment,
     create_video_segment,
     avatar_window: tuple[float, float] = (0.0, 0.0),
+    camera_cut: float = 0.0,
 ) -> bool:
     """Composite the presenter into the studio, then apply chapter overlays.
 
@@ -913,6 +1002,8 @@ def _render_studio_shot(
         template_id=scene.template_id,
         avatar_offset_seconds=avatar_window[0],
         avatar_duration_seconds=avatar_window[1],
+        camera_cut_seconds=camera_cut,
+        cut_camera_id=CAMERA_ANCHOR_CLOSE if camera_cut else "",
     )
     try:
         composite = composite_studio_scene(

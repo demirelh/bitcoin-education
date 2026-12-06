@@ -275,6 +275,10 @@ def render_video(
     # a title card with a jingle between her and the story breaks the hand-over.
     _eff_topic_intro_with_presenter = bool(_rc("topic_intro_with_presenter", True))
     _eff_voice_room = VoiceRoomConfig.from_render_config(_render_cfg)
+    # Scene chapters: cross-dissolve between studio and full-frame shots and
+    # from one topic into the next; a long anchor shot cuts to the close camera.
+    _eff_scene_dissolve = float(_rc("scene_dissolve_seconds", 0.0) or 0.0)
+    _eff_anchor_cutaway = float(_rc("anchor_cutaway_min_seconds", 0.0) or 0.0)
     _eff_key_facts = bool(_rc("key_facts_enabled", False))
     _eff_kb_zoom = float(_rc("ken_burns_zoom_ratio", settings.render_ken_burns_zoom_ratio))
     _eff_topic_strip = bool(_rc("topic_strip_enabled", False))
@@ -367,6 +371,8 @@ def render_video(
             "topic_intro_enabled": _eff_topic_intro_enabled,
             "topic_intro_with_presenter": _eff_topic_intro_with_presenter,
             "voice_room": _eff_voice_room.__dict__ if _eff_voice_room.enabled else None,
+            "scene_dissolve_seconds": _eff_scene_dissolve,
+            "anchor_cutaway_min_seconds": _eff_anchor_cutaway,
             "topic_intro_duration": _eff_topic_intro_duration,
             "topic_intro_label": _eff_topic_intro_label,
             "topic_intro_show_counter": _eff_topic_intro_show_counter,
@@ -611,7 +617,10 @@ def render_video(
                 except Exception:
                     pass
 
+        _last_chapter_segment = None
         for _ch_idx, chapter in enumerate(chapters_doc.chapters, start=1):
+            _previous_chapter_segment = _last_chapter_segment
+            _last_chapter_segment = segments_dir / f"{chapter.chapter_id}.mp4"
             # Notify progress at start of each chapter
             _emit(
                 {
@@ -922,6 +931,9 @@ def render_video(
                     enhancement_kwargs=_enhancement_kwargs,
                     episode_offset_seconds=total_duration,
                     lead_in_seconds=lead_in,
+                    dissolve_seconds=_eff_scene_dissolve,
+                    previous_segment=_previous_chapter_segment,
+                    cutaway_min_seconds=_eff_anchor_cutaway,
                 )
                 scene_entries.extend(_scene_entries)
             elif use_beats:
@@ -1652,6 +1664,8 @@ def _current_render_content_hash(session, episode_id: str, settings: Settings) -
                 if VoiceRoomConfig.from_render_config(_render_cfg).enabled
                 else None
             ),
+            "scene_dissolve_seconds": float(_rc("scene_dissolve_seconds", 0.0) or 0.0),
+            "anchor_cutaway_min_seconds": float(_rc("anchor_cutaway_min_seconds", 0.0) or 0.0),
             "topic_intro_label": str(_rc("topic_intro_label", "GÜNDEM") or "GÜNDEM"),
             "topic_intro_show_counter": bool(_rc("topic_intro_show_counter", True)),
             "topic_intro_audio": topic_intro_audio,

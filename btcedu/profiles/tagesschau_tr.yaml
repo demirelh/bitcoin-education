@@ -354,7 +354,9 @@ stage_config:
       territory: DE
   render:
     accent_color: "#004B87"
-    ticker_enabled: true
+    # Off: it only repeated the topic titles the topic strip already shows,
+    # which made a third line of text on every frame.
+    ticker_enabled: false
     # Slow drift on photographs (not on cards or weather graphics). The move
     # uses the sub-pixel `perspective` filter; the old zoompan version juddered
     # and was switched off for that reason.
@@ -397,6 +399,13 @@ stage_config:
     # synthetic voice does not sound like a vocal booth (length unchanged).
     voice_room:
       enabled: true
+    # Cross-dissolve (seconds) where the picture changes between the studio and
+    # a full-frame report, and from one topic's last frame into the next topic
+    # instead of fading up from black. Length-neutral; 0 = hard cuts.
+    scene_dissolve_seconds: 0.4
+    # Anchor shots at least this long cut once, on a speech pause, from the
+    # wide camera to the close camera of the same take. 0 = one camera.
+    anchor_cutaway_min_seconds: 16
     # The anchor already thanks the audience out loud, so the card carries the
     # brand instead of repeating it.
     outro_text: "ALMANYA24 — Almanya'nın nabzı burada atıyor."

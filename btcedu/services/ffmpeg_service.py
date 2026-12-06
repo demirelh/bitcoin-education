@@ -1806,6 +1806,162 @@ def _assert_uniform_audio(segment_paths: list[str]) -> None:
     raise RuntimeError(f"Segments have mismatched audio layouts and would play silent - {detail}")
 
 
+def join_with_dissolves(
+    pieces: list[tuple[str, float]],
+    dissolve_before: list[bool],
+    output_path: str,
+    *,
+    dissolve_seconds: float,
+    fps: int,
+    crf: int = 23,
+    preset: str = "medium",
+    lead_frame: str | None = None,
+    timeout_seconds: int = 600,
+) -> None:
+    """Join silent shots, cross-dissolving where *dissolve_before* says so.
+
+    The joined picture keeps exactly the summed length of *pieces*: the outgoing
+    shot is held on its last frame for the dissolve instead of eating into
+    either shot, so the narration laid over it later stays in sync. A
+    *lead_frame* (the last picture of the previous chapter) dissolves into the
+    first shot without lengthening it.
+    """
+    if not pieces or len(dissolve_before) != len(pieces):
+        raise ValueError("Every piece needs exactly one dissolve flag")
+    d = float(dissolve_seconds)
+    norm = f"settb=AVTB,fps={fps},format=yuv420p,setsar=1"
+    cmd = ["ffmpeg", "-y"]
+    filters: list[str] = []
+    offset = 0
+    if lead_frame:
+        cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{d:.3f}", "-i", lead_frame]
+        offset = 1
+    for path, _ in pieces:
+        cmd += ["-i", path]
+    for i in range(offset + len(pieces)):
+        filters.append(f"[{i}:v]{norm}[v{i}]")
+
+    if lead_frame:
+        current, length = "v0", d
+        first_dissolve = True
+    else:
+        current, length = "v0", float(pieces[0][1])
+        first_dissolve = False
+    start = 0 if lead_frame else 1
+    for n, index in enumerate(range(start, len(pieces))):
+        label = f"v{index + offset}"
+        out = f"j{n}"
+        if first_dissolve and index == 0:
+            filters.append(
+                f"[{current}][{label}]xfade=transition=fade:duration={d:.3f}:offset=0[{out}]"
+            )
+            length = float(pieces[0][1])
+        elif dissolve_before[index]:
+            filters.append(
+                f"[{current}]tpad=stop_mode=clone:stop_duration={d:.3f}[h{n}];"
+                f"[h{n}][{label}]xfade=transition=fade:duration={d:.3f}:"
+                f"offset={length:.3f}[{out}]"
+            )
+            length += float(pieces[index][1])
+        else:
+            filters.append(f"[{current}][{label}]concat=n=2:v=1:a=0[{out}]")
+            length += float(pieces[index][1])
+        current = out
+
+    cmd += [
+        "-filter_complex",
+        ";".join(filters),
+        "-map",
+        f"[{current}]",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-preset",
+        preset,
+        "-crf",
+        str(crf),
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        str(fps),
+        "-t",
+        f"{length:.3f}",
+        "-movflags",
+        "+faststart",
+        output_path,
+    ]
+    returncode, stderr = _run_ffmpeg(cmd, timeout_seconds)
+    if returncode != 0:
+        raise RuntimeError(f"ffmpeg dissolve join failed: {stderr[-500:]}")
+
+
+def extract_last_frame(video_path: str, output_path: str, timeout_seconds: int = 60) -> None:
+    """Write the final picture of *video_path* as a still image."""
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-sseof",
+        "-0.1",
+        "-i",
+        video_path,
+        "-update",
+        "1",
+        "-frames:v",
+        "1",
+        output_path,
+    ]
+    returncode, stderr = _run_ffmpeg(cmd, timeout_seconds)
+    if returncode != 0 or not Path(output_path).exists():
+        raise RuntimeError(f"Could not extract the last frame of {video_path}: {stderr[-300:]}")
+
+
+def detect_pauses(
+    audio_path: str,
+    start: float,
+    duration: float,
+    *,
+    noise_db: float = -32.0,
+    min_silence: float = 0.25,
+    timeout_seconds: int = 60,
+) -> list[float]:
+    """Midpoints of speech pauses within a window of *audio_path*, relative to *start*."""
+    cmd = [
+        "ffmpeg",
+        "-hide_banner",
+        "-ss",
+        f"{max(start, 0.0):.3f}",
+        "-t",
+        f"{duration:.3f}",
+        "-i",
+        audio_path,
+        "-af",
+        f"silencedetect=n={noise_db}dB:d={min_silence}",
+        "-f",
+        "null",
+        "-",
+    ]
+    returncode, stderr = _run_ffmpeg(cmd, timeout_seconds)
+    if returncode != 0:
+        return []
+    pauses: list[float] = []
+    begin = None
+    for line in stderr.splitlines():
+        if "silence_start:" in line:
+            try:
+                begin = float(line.split("silence_start:")[1].split()[0])
+            except (IndexError, ValueError):
+                begin = None
+        elif "silence_end:" in line and begin is not None:
+            try:
+                end = float(line.split("silence_end:")[1].split()[0])
+            except (IndexError, ValueError):
+                begin = None
+                continue
+            pauses.append(round((begin + end) / 2, 3))
+            begin = None
+    return pauses
+
+
 def concatenate_segments(
     segment_paths: list[str],
     output_path: str,

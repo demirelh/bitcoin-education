@@ -39,6 +39,8 @@ TEMPLATE_ANCHOR_RETURN = "studio_anchor_return"
 TEMPLATE_REPORTER = "reporter_fullscreen"
 TEMPLATE_WEATHER = "studio_weather_handover"
 TEMPLATE_CLOSING = "studio_closing"
+#: Not a template: a tighter camera on the front take that long anchor shots cut to.
+CAMERA_ANCHOR_CLOSE = "studio_anchor_close"
 
 VISUAL_MODE_STUDIO = "studio_composite"
 VISUAL_MODE_FULLSCREEN = "fullscreen_media"

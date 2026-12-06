@@ -210,11 +210,16 @@ def _inspect_scene(
         # The frame was scaled down for speed; placement works in clip pixels.
         clip_height = _clip_height(clip) or mask.height
         if bbox is not None:
-            headroom = headroom_in_shot(
-                round(bbox[1] * clip_height / mask.height),
-                clip_height,
-                studio,
-                str(scene.get("template_id") or ""),
+            from btcedu.core.scene_planner import CAMERA_ANCHOR_CLOSE, TEMPLATE_ANCHOR
+
+            template_id = str(scene.get("template_id") or "")
+            head_top = round(bbox[1] * clip_height / mask.height)
+            cameras = [template_id]
+            # Long front shots may cut to the close camera, which must fit the head too.
+            if template_id == TEMPLATE_ANCHOR and CAMERA_ANCHOR_CLOSE in studio.cameras:
+                cameras.append(CAMERA_ANCHOR_CLOSE)
+            headroom = min(
+                headroom_in_shot(head_top, clip_height, studio, camera) for camera in cameras
             )
             m["headroom"] = round(headroom, 3)
             if headroom < MIN_HEADROOM:

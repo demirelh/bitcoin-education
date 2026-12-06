@@ -98,6 +98,10 @@ class StudioCompositeRequest:
     #: a duration of 0 plays the clip from its start.
     avatar_offset_seconds: float = 0.0
     avatar_duration_seconds: float = 0.0
+    #: Cut from the template's camera to *cut_camera_id* this many seconds in;
+    #: 0 keeps one camera for the whole shot.
+    camera_cut_seconds: float = 0.0
+    cut_camera_id: str = ""
 
 
 @dataclass
@@ -263,9 +267,20 @@ def _fit_filters(
     # The focus point decides which part survives the crop, so a face on the
     # left of a 16:9 photo is not cropped out of a 4:3 monitor.
     return (
-        f"scale={w}:{h}:force_original_aspect_ratio=increase,"
-        f"crop={w}:{h}:(iw-ow)*{fx}:(ih-oh)*{fy}"
+        f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:(iw-ow)*{fx}:(ih-oh)*{fy}"
     )
+
+
+def _camera_corners(camera: Camera, fps: int, duration: float, frame: str) -> list[tuple[str, str]]:
+    """Source corners of *camera* at output frame *frame*, pushing in over *duration*."""
+    crop = camera.crop
+    last_frame = _num(max(int(duration * fps) - 1, 1))
+    size = f"(1/(1+{_num(camera.push)}*min(1,({frame})/{last_frame})))"
+    cx, cy = _num(crop.x + crop.width / 2), _num(crop.y + crop.height / 2)
+    half_w, half_h = _num(crop.width / 2), _num(crop.height / 2)
+    left, right = f"{cx}-{half_w}*{size}", f"{cx}+{half_w}*{size}"
+    top, bottom = f"{cy}-{half_h}*{size}", f"{cy}+{half_h}*{size}"
+    return [(left, top), (right, top), (left, bottom), (right, bottom)]
 
 
 def _camera_filter(
@@ -275,25 +290,32 @@ def _camera_filter(
     fps: int,
     duration: float,
     perspective_available: bool,
+    *,
+    cut_camera: Camera | None = None,
+    cut_seconds: float = 0.0,
 ) -> str:
     """Frame the shot through a virtual camera, optionally pushing in slowly.
 
     The push samples sub-pixel through ``perspective`` like the Ken Burns move;
-    a crop stepping whole pixels would visibly judder.
+    a crop stepping whole pixels would visibly judder. With a *cut_camera* the
+    same filter switches to the second framing at *cut_seconds*: one pass, no
+    frames held back, so a long take costs no more memory than a single camera.
     """
     crop = camera.crop
-    if camera.push <= 0 or not perspective_available:
+    cutting = cut_camera is not None and perspective_available and 0 < cut_seconds < duration
+    if not cutting and (camera.push <= 0 or not perspective_available):
         return (
             f"crop={_num(crop.width)}:{_num(crop.height)}:{_num(crop.x)}:{_num(crop.y)},"
             f"scale={_num(width)}:{_num(height)}:flags=lanczos,setsar=1"
         )
-    last_frame = _num(max(int(duration * fps) - 1, 1))
-    size = f"(1/(1+{_num(camera.push)}*min(1,on/{last_frame})))"
-    cx, cy = _num(crop.x + crop.width / 2), _num(crop.y + crop.height / 2)
-    half_w, half_h = _num(crop.width / 2), _num(crop.height / 2)
-    left, right = f"{cx}-{half_w}*{size}", f"{cx}+{half_w}*{size}"
-    top, bottom = f"{cy}-{half_h}*{size}", f"{cy}+{half_h}*{size}"
-    corners = [(left, top), (right, top), (left, bottom), (right, bottom)]
+    corners = _camera_corners(camera, fps, cut_seconds if cutting else duration, "on")
+    if cutting:
+        cut_frame = _num(int(round(cut_seconds * fps)))
+        second = _camera_corners(cut_camera, fps, duration - cut_seconds, f"on-{cut_frame}")
+        corners = [
+            (f"if(lt(on,{cut_frame}),{ax},{bx})", f"if(lt(on,{cut_frame}),{ay},{by})")
+            for (ax, ay), (bx, by) in zip(corners, second, strict=True)
+        ]
     points = ":".join(f"x{i}='{x}':y{i}='{y}'" for i, (x, y) in enumerate(corners))
     return f"perspective={points}:interpolation=linear:sense=source:eval=frame,setsar=1"
 
@@ -325,8 +347,10 @@ def _resolve_background(request: StudioCompositeRequest) -> tuple[str, str]:
     manifest = request.manifest
     if request.background_override:
         override = Path(request.background_override)
-        kind = ASSET_KIND_VIDEO if override.suffix.lower() in {".mp4", ".webm", ".mov"} else (
-            ASSET_KIND_IMAGE
+        kind = (
+            ASSET_KIND_VIDEO
+            if override.suffix.lower() in {".mp4", ".webm", ".mov"}
+            else (ASSET_KIND_IMAGE)
         )
         return str(override), kind
     return str(manifest.asset_path(manifest.background)), manifest.background.kind
@@ -370,9 +394,7 @@ def build_composite_command(
     camera = manifest.cameras.get(request.template_id) if request.template_id else None
     if request.display_media is not None and (camera is None or camera.display):
         zone = manifest.display_zone
-        args += _input_args(
-            request.display_media.path, request.display_media.kind, fps, duration
-        )
+        args += _input_args(request.display_media.path, request.display_media.kind, fps, duration)
         media_index = index
         index += 1
 
@@ -402,14 +424,10 @@ def build_composite_command(
             )
             overlay_x, overlay_y = _num(bbox.x), _num(bbox.y)
         else:
-            filters.append(
-                f"[{media_index}:v]{fit},setsar=1,fps={_num(fps)},format=rgba[disp]"
-            )
+            filters.append(f"[{media_index}:v]{fit},setsar=1,fps={_num(fps)},format=rgba[disp]")
             overlay_x, overlay_y = _num(zone.rect.x), _num(zone.rect.y)
 
-        filters.append(
-            f"[{current}][disp]overlay={overlay_x}:{overlay_y}:format=auto[withdisp]"
-        )
+        filters.append(f"[{current}][disp]overlay={overlay_x}:{overlay_y}:format=auto[withdisp]")
         current = "withdisp"
 
     if manifest.shadow_layer is not None and request.avatar_clip and not opaque_presenter:
@@ -468,8 +486,20 @@ def build_composite_command(
         filters.append(f"[{current}][fg]overlay=0:0:format=auto[withfg]")
         current = "withfg"
 
+    cut_camera = manifest.cameras.get(request.cut_camera_id) if request.cut_camera_id else None
     if camera is not None:
-        framing = _camera_filter(camera, width, height, fps, duration, perspective_available)
+        # A second camera on the same take cuts in at a pause, like a director
+        # cutting from the wide to the close shot of one presenter.
+        framing = _camera_filter(
+            camera,
+            width,
+            height,
+            fps,
+            duration,
+            perspective_available,
+            cut_camera=cut_camera,
+            cut_seconds=float(request.camera_cut_seconds or 0.0),
+        )
         filters.append(f"[{current}]{framing}[cam]")
         current = "cam"
 
@@ -738,8 +768,7 @@ def _validate_output(path: Path, request: StudioCompositeRequest, duration: floa
     actual_h = int(video[0].get("height") or 0)
     if (actual_w, actual_h) != (manifest.width, manifest.height):
         raise StudioCompositeError(
-            f"Composited file is {actual_w}x{actual_h}, expected "
-            f"{manifest.width}x{manifest.height}"
+            f"Composited file is {actual_w}x{actual_h}, expected {manifest.width}x{manifest.height}"
         )
 
     actual_duration = probe_duration(str(path))

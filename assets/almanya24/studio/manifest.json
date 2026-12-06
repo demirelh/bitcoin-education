@@ -51,6 +51,15 @@
         "height": 720
       },
       "push": 0.03
+    },
+    "studio_anchor_close": {
+      "crop": {
+        "x": 384,
+        "y": 40,
+        "width": 1536,
+        "height": 864
+      },
+      "push": 0.02
     }
   },
   "fallback_display_media": {

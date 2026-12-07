@@ -245,9 +245,10 @@ mehrere Kameras (lebendiger).
     Creator-Tarif: kommerziell ohne Namensnennung) mit Nachlauf unter der Begrüßung als
     Vorschau in `data/assets/tagesschau_tr/intro3d/preview/`. Betreiber wählt `v2_A_orchestral`
     (07.12., zuerst A_orchestral) und wünscht Politiker und ikonische Momente im Rhythmus, auch
-    als Video, mit Würfel-Übergängen. Umgesetzt als Vorschau `preview_cubes_v2A.mp4`: 8×5
-    Würfel kippen auf den Musikakzenten (1,97/3,48/4,74/5,97/7,48 s) von Mauerfall 1989 →
-    Brandt → Kohl → Merkel → Scholz → Merz in die 3D-Karte, Logo auf dem Schlag bei 9,47 s.
+    als Video, mit Würfel-Übergängen. Erste Fassung wechselte ab ~4 s zu schnell (Schnitte auf
+    Einzelakzenten statt auf dem Takt). Jetzt `preview_takt.mp4`: die Musik hat alle 2 s eine
+    Takt-Eins (1,46/3,46/…/13,46 s, gemessen); 8×5 Würfel kippen genau dort von Mauerfall 1989
+    → Brandt → Kohl → Merkel → Scholz → Merz in die 3D-Karte, Logo auf 13,46 s, Intro ≈ 16 s.
     Nur gemeinfrei/CC0/CC BY (kein CC BY-SA, sonst müsste das Intro samt Musik unter BY-SA
     stehen); Quellen und Urheber in `intro3d/montage/credits.json` → in die
     Videobeschreibung.* ~~Variante wählen~~;

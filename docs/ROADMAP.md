@@ -232,8 +232,8 @@ mehrere Kameras (lebendiger).
 - [ ] **Agent:** 3 Folgen mit Avatar `unlisted` (ab 06.12.), Vergleich der Zuschauerbindung
   mit/ohne Avatar – *07.12.: 2 von 3 veröffentlicht (05.12., 06.12.); Betreiber bestätigt,
   dass das HeyGen-Abo die kommerzielle Nutzung auf YouTube erlaubt*
-- [ ] **Du:** Nach dem Pilot entscheiden: Avatar dauerhaft? Das Cron-Skript schaltet ihn nach
-  der dritten veröffentlichten Folge (voraussichtlich 08.12. 06:00) wieder ab
+- [x] **Du:** Nach dem Pilot entscheiden: Avatar dauerhaft? – *07.12.: ja, Avatar bleibt an;
+  Cron-Zeile von `enable-anchor.sh` entfernt, `ANCHOR_ENABLED=true` bleibt*
 - [ ] **Agent:** Wetter in Avatar-Folgen verbessern – heute liest die Moderatorin das Wetter
   ≈ 65 s lang im Studio (`studio_weather_handover`); prüfen, ob die bestehende Wetterkarte
   (Vollbild nach kurzer Übergabe wie bei der tagesschau, oder auf der LED-Wand neben ihr)
@@ -251,12 +251,19 @@ mehrere Kameras (lebendiger).
 - [ ] ~~**Agent:** Textmodelle des Produktionspfads auf direkte API mit Kostenerfassung (E3)~~ entfällt nach E3 (Copilot CLI bleibt)
 - [ ] **Agent:** Hörprobe ElevenLabs-Modelle; Transkriptionsvergleich per `regression-run` (braucht Budget)
 - [ ] Ziel erreicht: 7 Tage in Folge vor 21:30 Uhr online
-- [ ] **Agent:** Aufnahme absichern (`~/projects/ard-recorder`) – seit 05.12. verworfen, Folge
+- [x] **Agent:** Aufnahme absichern (`~/projects/ard-recorder`) – seit 05.12. verworfen, Folge
   kam dann erst über den YouTube-Upload: 05.12. Endschnitt an einer Pause **vor** dem Wetter
   (Rohdatei vollständig), 06.12. Live-Stream nach 280 s abgebrochen, Neustart 20:05 ohne die
-  ersten 5 min; Ziel: Endschnitt nie vor dem Wetter, bei Abbruch Rohdatei/Mediathek nutzen
-- [ ] **Agent:** HeyGen-Guthaben überwachen – 933 Credits übrig (07.12.), ≈ 20–30 je
-  Avatar-Folge ≈ 1 Monat; WhatsApp-Warnung unter 150, Stand im Dashboard
+  ersten 5 min – *07.12.: `8315a9b` läuft das Wetter über den Schnitt hinaus, wird hinter dem
+  Wetter nachgeschnitten (Nachlauf 05.12.: Ende 1054 s statt 973 s, vollständig bestätigt;
+  28.11.–04.12. unverändert); `2e3cebf` ein Live-Start > 30 s nach Sendebeginn wird
+  abgelehnt, die Mediathek liefert die vollständige Sendung (am 06.12. ab 20:43 verfügbar)*
+  - [ ] **Agent:** Mediathek-Weg an einem echten Abbruch belegen (bisher stammt jede Aufnahme
+    von `ard_live`; ob der Schnitt dort die Eröffnungsansage findet, ist noch offen)
+- [x] **Agent:** HeyGen-Guthaben überwachen – *07.12.: `1127ac1` `btcedu heygen-web-check`
+  speichert den Stand (Crontab täglich 12:30), WhatsApp-Warnung unter 150 Credits höchstens
+  einmal am Tag, Zeile im Guthaben-Dialog des Dashboards und in `btcedu credits`; erster
+  Stand 933 Credits (≈ 20–30 je Avatar-Folge)*
 
 ### M5 – Wachstum
 
@@ -359,17 +366,15 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 1. **Du:** YouTube-Kanal bestätigen (Telefonnummer in YouTube Studio) – ohne das zeigt YouTube
    weder Videokapitel noch eigene Vorschaubilder.
-2. **Du:** Entscheiden, ob der Avatar nach dem Pilot bleibt (sonst schaltet ihn das
-   Cron-Skript nach der dritten veröffentlichten Folge ab, voraussichtlich 08.12. 06:00).
-3. **Agent:** Aufnahme absichern (ard-recorder): Endschnitt nie vor dem Wetter, bei
-   Stream-Abbruch Rohdatei oder Mediathek statt verkürzter Aufnahme.
-4. **Du:** `info@almanya24.de` bei Strato anlegen; Subdomain `admin.almanya24.de` anlegen und
+2. **Agent:** Prüfen, ob die lokale Aufnahme wieder durchkommt (08.12. früh: Sidecar
+   `completion_verified`, Folge aus `local_recorder` statt YouTube), und das Log
+   `data/logs/heygen-credits.log` nach dem ersten Cron-Lauf (08.12. 12:30).
+3. **Du:** `info@almanya24.de` bei Strato anlegen; Subdomain `admin.almanya24.de` anlegen und
    in die DynDNS aufnehmen. Danach **Agent:** Admin-Panel dorthin (Caddy-Block, Umleitung).
-5. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
+4. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
    vs. LED-Wand) und Empfehlung.
-6. **Agent:** HeyGen-Guthaben überwachen (Warnung unter 150 Credits).
-7. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
-8. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf „Öffentlich".
+5. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
+6. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf „Öffentlich".
 
 ## Einordnung älterer Pläne
 
@@ -384,6 +389,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-07 | Avatar bleibt dauerhaft an (Betreiber), Pilot-Abschaltung aus der Crontab entfernt. Rekorder abgesichert: Nachschnitt hinter das Wetter, wenn es über den Schnitt läuft (`8315a9b`; Nachlauf 05.12. vollständig bestätigt, 28.11.–04.12. unverändert), später Live-Start geht an die Mediathek (`2e3cebf`); gilt ab der Aufnahme 07.12. HeyGen-Guthaben wird täglich gelesen, Warnung unter 150 Credits, Anzeige im Dashboard (`1127ac1`, Stand 933) |
 | 2026-12-07 | Stand geprüft: Avatar-Folgen 05.12. und 06.12. veröffentlicht (2 von 3 Pilotfolgen), 03.12. nachträglich ohne Avatar; HeyGen 933 Credits. Lokale Aufnahme seit 05.12. vom Rekorder verworfen (`completion_verified: false`: Schnitt vor dem Wetter bzw. Stream-Abbruch), daher Verarbeitung erst über den YouTube-Upload. Kapitelmarken stehen in jeder Beschreibung, YouTube zeigt sie erst nach Kanalbestätigung. Neue Punkte des Betreibers aufgenommen: Kapitel, info@almanya24.de, Admin-Panel admin.almanya24.de, Wetter in Avatar-Folgen |
 | 2026-12-07 | Folgen 06.12. (https://youtu.be/EXzZRCsdM8U, erste mit Überblendungen/Nahkamera) und 03.12. (https://youtu.be/kJ3pL_vV7rg, ohne Avatar wie ursprünglich) auf Betreiber-Entscheidung trotz Übersetzungs-Hold veröffentlicht. Ursache des Holds behoben (`9799399`): bestätigte Befunde des Schiedsmodells werden mit eigenem Budget `quality_gate.max_adjudication_repairs` (2) nachübersetzt statt am aufgebrauchten YELLOW-Budget zu scheitern, auch Transkript-Befunde; Befunde ohne `story_id` werden über ihre Segmente einer Meldung zugeordnet, damit sie repariert oder notfalls aus der Sendung genommen werden. |
 | 2026-12-06 | Feinschliff Avatar-Folge (Zuschauer-Bewertung Punkte 3–7): Bildprüfung per Vision (`imagegen.vision_check`, Copilot-CLI/claude-sonnet-5.5, fail-open; ≈17–28 Copilot-Credits/Folge, da Anthropic/OpenAI ohne Guthaben); Überblendungen 0,4 s zwischen Moderation und Bild, Kapitelanfang blendet aus dem letzten Bild des Vorkapitels; lange Moderationen (≥16 s) schneiden an einer Sprechpause auf die Nahkamera `studio_anchor_close`; Laufband aus; eigenes Vorschaubild `news_frame` (Moderatorin + Schlagzeile, setzt erst nach Kanal-Bestätigung per Telefon). Am Abend HeyGen-Bestellung 06.12. zweimal im Timeout („check template“) – Ursache Pi-Überlast durch neustartenden `immich-server` (Immich-DB-Laufwerk `/dev/sdb1` seit 20.10. weg), Container gestoppt, Bestellung danach ok. |

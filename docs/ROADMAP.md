@@ -292,8 +292,9 @@ mehrere Kameras (lebendiger).
     Gmail-Adresse, Kopie bleibt im Postfach. Umgestellt: `NEWSROOM_SITE_CONTACT`,
     `NEWSROOM_FETCH_CONTACT` (.env, Sicherung daneben), statische Seiten in
     `data/public/almanya24` (Start, Impressum, Datenschutz, Nutzungsbedingungen)*
-    - [ ] **Du:** `sudo bash data/public/install-public-pages.sh` (kopiert die Seiten nach
-      `/var/www/almanya24`) und eine Testmail an `info@almanya24.de` schicken
+    - [x] **Du:** `sudo bash data/public/install-public-pages.sh` – *07.12.: eingespielt;
+      Impressum, Datenschutz, Nutzungsbedingungen zeigen nur noch `info@almanya24.de`*
+    - [ ] **Du:** Testmail an `info@almanya24.de` schicken (muss in Gmail ankommen)
     - [ ] **Agent:** Künye der Nachrichtenseite nach dem Tageslauf 07.12. 21:16 prüfen
 - [x] **Agent + Du:** Admin-Panel unter `admin.almanya24.de` = heutiges Dashboard
   (sahimi.app/dashboard). Empfehlung statt `almanya24.de/admin`: eigener Ursprung (Cookies und
@@ -382,9 +383,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    `completion_verified`, Folge aus `local_recorder` statt YouTube), an derselben Folge
    Videokapitel und eigenes Vorschaubild (Kanal seit 07.12. bestätigt), und das Log
    `data/logs/heygen-credits.log` nach dem ersten Cron-Lauf (08.12. 12:30).
-2. **Du:** `sudo bash data/public/install-public-pages.sh` (Impressum, Datenschutz,
-   Nutzungsbedingungen mit `info@almanya24.de` online) und eine Testmail an `info@almanya24.de`
-   (muss in Gmail ankommen).
+2. **Du:** Testmail an `info@almanya24.de` schicken (muss in Gmail ankommen, notfalls im Spam).
 3. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
    vs. LED-Wand) und Empfehlung.
 4. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.

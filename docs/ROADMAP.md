@@ -239,7 +239,8 @@ mehrere Kameras (lebendiger).
     2,5-s-Vorlauf der Studio-Kamerafahrt; jetzt synchron, Szenen-Cache berücksichtigt
     Einblendezeiten (QA freigegeben)*
   - [x] Stimme – *06.12. sprach noch Nazlı Yeni; İrem mit Studioklang gilt seit `5cf6688`,
-    erste Folge 07.12.*
+    erste Folge 07.12. Nach dieser Folge zurück auf Nazlı Yeni (`0a3ffc9`, Betreiber 08.12.:
+    „die vorherige Stimme gefällt besser“; in beiden ElevenLabs-Konten vorhanden)*
   - [ ] Intro billig, Musik zu kurz – *3D-Intro (Kamerafahrt über die Deutschlandkarte,
     dann Logo, Datum per Folge) als Clip gerendert; 6 Titelmusik-Varianten (Eleven Music,
     Creator-Tarif: kommerziell ohne Namensnennung) mit Nachlauf unter der Begrüßung als
@@ -254,8 +255,9 @@ mehrere Kameras (lebendiger).
     Videobeschreibung.* ~~Variante wählen~~;
     **Agent:** danach Einbau hinter Profilschalter (Intro-Clip + Datum, Musik läuft
     abgesenkt unter dem Eröffnungskapitel weiter und blendet aus), Karte oben nicht anschneiden
-  - [ ] Avatar wirkt unecht – *`7ac628c`: Moderatorin steht hinter statt vor dem Pult (größter
-    Klebe-Effekt).* **Agent:** Vergleichsclip HeyGen Avatar IV vs. III mit gleicher Stimme
+  - [ ] Avatar wirkt unecht – *`7ac628c` stellte die Moderatorin hinter das Pult; am 08.12.
+    zurückgenommen (`fa836ad`, Betreiber: „hinter dem Pult wirkt sie seltsam, vorher war es
+    schöner“), sie steht wieder davor.* **Agent:** Vergleichsclip HeyGen Avatar IV vs. III mit gleicher Stimme
     (wenige Credits), danach Empfehlung; langfristig eigenes Markengesicht (Option B)
 - [ ] **Agent:** Wetter in Avatar-Folgen verbessern – heute liest die Moderatorin das Wetter
   ≈ 65 s lang im Studio (`studio_weather_handover`); prüfen, ob die bestehende Wetterkarte
@@ -427,6 +429,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-08 | Betreiber nach der Folge 07.12.: Moderatorin wieder vor dem Pult (`fa836ad`, Revert von `7ac628c`) und wieder Nazlı Yeni statt İrem (`0a3ffc9`, Revert von `5cf6688`); gilt ab der Folge 08.12. Intro-Montage auf den Takt der Musik gelegt (Vorschau `preview_takt.mp4`, Einbau nach Freigabe) |
 | 2026-12-07 | Betreiber-Kritik an 06.12. bearbeitet: Aufzählung synchron (`6731810`, Ursache Studio-Vorlauf), Pult-Korrektur (`7ac628c`), İrem-Stimme ab 07.12. (`5cf6688`); 3D-Intro-Clip und 6 Titelmusik-Varianten (Eleven Music, ≈ 0,5 USD) als Vorschau, Einbau nach Betreiberwahl |
 | 2026-12-07 | Kontakt auf `info@almanya24.de` umgestellt (Betreiber-Entscheidung): Strato-Filter leitet an die bisherige Gmail-Adresse weiter (Kopie bleibt im Postfach); `.env`-Kontakte und statische Rechtstexte angepasst; Einspielen nach `/var/www` braucht sudo, die Künye der Nachrichtenseite folgt mit dem nächsten Tageslauf |
 | 2026-12-07 | YouTube-Kanal bestätigt (Betreiber). Strato (Agent): Subdomain `admin.almanya24.de` als CNAME auf `almanya24.de` (öffentlich aufgelöst), `info@almanya24.de` als Alias auf dem einzigen Postfach (Empfang geprüft); Admin-Panel https://admin.almanya24.de/ live (Caddy-Block vom Betreiber per sudo eingespielt, Zertifikat und Anmeldung geprüft) |

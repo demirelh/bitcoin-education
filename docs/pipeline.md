@@ -68,7 +68,7 @@ türkische YouTube-Videos umwandeln.
 | 14 | **frameextract**   | –    | ffmpeg                                   | Keyframes aus dem Quellvideo |
 | 15 | **imagegen**       | ✅   | **Ideogram / Flux, Pexels-Fallback** | Generiert pro Kapitel ein Bild; bei einem permanenten Providerfehler wird ein attribuiertes Pexels-Stockbild verwendet |
 | 16 | review_gate_stock  | –    | –                                        | Auto-approve |
-| 17 | **tts**            | ✅   | **ElevenLabs `eleven_turbo_v2_5`**, Stimme „Irem" | Türkische Sprachsynthese pro Kapitel |
+| 17 | **tts**            | ✅   | **ElevenLabs `eleven_multilingual_v2`**, Stimme „Nazlı Yeni" (Profil `tts.voices`) | Türkische Sprachsynthese pro Kapitel |
 | 18 | **anchorgen**      | (✅) | **D-ID** (Talking-Head)                  | Avatar-Video — **aktuell No-Op** (kein D-ID-Key gesetzt) |
 | 19 | **render**         | –    | ffmpeg                                   | Video-Zusammenbau (Bilder + TTS + Ticker + Musik). Pi = Software-Encoding |
 | 20 | review_gate_3      | –    | –                                        | Auto-approve |
@@ -100,7 +100,7 @@ türkische YouTube-Videos umwandeln.
   unabhängig erkennt (Cross-Check)
 - **Ideogram / Flux** → primäre Bildgenerierung; **Pexels** → terminaler
   Stockbild-Fallback (Stage 15)
-- **ElevenLabs turbo v2.5** (Stimme „Irem") → TTS (Stage 15)
+- **ElevenLabs multilingual v2** (Stimme „Nazlı Yeni", Profil `tts.voices`) → TTS (Stage 15)
 - **D-ID** → Avatar (Stage 16, deaktiviert)
 
 ---

@@ -243,7 +243,8 @@ mehrere Kameras (lebendiger).
   - [ ] Intro billig, Musik zu kurz – *3D-Intro (Kamerafahrt über die Deutschlandkarte,
     dann Logo, Datum per Folge) als Clip gerendert; 6 Titelmusik-Varianten (Eleven Music,
     Creator-Tarif: kommerziell ohne Namensnennung) mit Nachlauf unter der Begrüßung als
-    Vorschau in `data/assets/tagesschau_tr/intro3d/preview/`.* **Du:** Variante wählen;
+    Vorschau in `data/assets/tagesschau_tr/intro3d/preview/`. Betreiber wählt `A_orchestral`
+    (07.12.) und wünscht ein professionelleres Intro mit Bildsequenzen.* ~~Variante wählen~~;
     **Agent:** danach Einbau hinter Profilschalter (Intro-Clip + Datum, Musik läuft
     abgesenkt unter dem Eröffnungskapitel weiter und blendet aus), Karte oben nicht anschneiden
   - [ ] Avatar wirkt unecht – *`7ac628c`: Moderatorin steht hinter statt vor dem Pult (größter

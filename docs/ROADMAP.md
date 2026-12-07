@@ -243,8 +243,14 @@ mehrere Kameras (lebendiger).
   - [ ] Intro billig, Musik zu kurz – *3D-Intro (Kamerafahrt über die Deutschlandkarte,
     dann Logo, Datum per Folge) als Clip gerendert; 6 Titelmusik-Varianten (Eleven Music,
     Creator-Tarif: kommerziell ohne Namensnennung) mit Nachlauf unter der Begrüßung als
-    Vorschau in `data/assets/tagesschau_tr/intro3d/preview/`. Betreiber wählt `A_orchestral`
-    (07.12.) und wünscht ein professionelleres Intro mit Bildsequenzen.* ~~Variante wählen~~;
+    Vorschau in `data/assets/tagesschau_tr/intro3d/preview/`. Betreiber wählt `v2_A_orchestral`
+    (07.12., zuerst A_orchestral) und wünscht Politiker und ikonische Momente im Rhythmus, auch
+    als Video, mit Würfel-Übergängen. Umgesetzt als Vorschau `preview_cubes_v2A.mp4`: 8×5
+    Würfel kippen auf den Musikakzenten (1,97/3,48/4,74/5,97/7,48 s) von Mauerfall 1989 →
+    Brandt → Kohl → Merkel → Scholz → Merz in die 3D-Karte, Logo auf dem Schlag bei 9,47 s.
+    Nur gemeinfrei/CC0/CC BY (kein CC BY-SA, sonst müsste das Intro samt Musik unter BY-SA
+    stehen); Quellen und Urheber in `intro3d/montage/credits.json` → in die
+    Videobeschreibung.* ~~Variante wählen~~;
     **Agent:** danach Einbau hinter Profilschalter (Intro-Clip + Datum, Musik läuft
     abgesenkt unter dem Eröffnungskapitel weiter und blendet aus), Karte oben nicht anschneiden
   - [ ] Avatar wirkt unecht – *`7ac628c`: Moderatorin steht hinter statt vor dem Pult (größter

@@ -4197,6 +4197,16 @@ async function loadCredits() {
             </div>`;
         }
         if (c.tier) details += `<div style="color:var(--text-dim);font-size:11px;">Tier: ${c.tier}</div>`;
+        if (c.credits_remaining !== null && c.credits_remaining !== undefined) {
+          details += `<div style="font-weight:700;color:${c.status === 'critical' ? '#ef4444' : c.status === 'warn' ? '#facc15' : 'inherit'};">
+            ${c.credits_remaining.toLocaleString()} Credits übrig</div>`;
+        }
+        if (c.credit_snapshot_at) {
+          details += `<div style="color:var(--text-dim);font-size:11px;">Stand: ${new Date(c.credit_snapshot_at).toLocaleString('de-DE')}</div>`;
+        }
+        if (c.provider === 'heygen' && c.note) {
+          details += `<div style="color:var(--text-dim);font-size:11px;">${c.note}</div>`;
+        }
       } else {
         const today = (c.spent_today_usd || 0).toFixed(2);
         const w7 = (c.spent_7d_usd || 0).toFixed(2);

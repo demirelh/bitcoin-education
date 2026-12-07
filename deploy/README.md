@@ -159,6 +159,16 @@ run.sh deployment script
 - Remote nodes must use the control plane's public HTTPS URL (for this setup:
   `https://sahimi.app/failover`), never raw cross-host `http://...:8092`
 
+### HeyGen credit check (user crontab)
+
+- `30 12 * * * cd /home/pi/AI-Startup-Lab/bitcoin-education && .venv/bin/btcedu heygen-web-check >> data/logs/heygen-credits.log 2>&1`
+- Reads the HeyGen web plan's credits through the signed-in browser profile and
+  stores them for the dashboard's credit view (`btcedu credits` shows them too)
+- Below 150 credits it sends one WhatsApp alert per day
+- Midday, outside the broadcast window; the browser profile lock keeps it from
+  colliding with a clip order
+- A user crontab entry rather than a timer, so it needs no root to install
+
 ### Event trigger from the recorder
 
 `deploy/ard-recorder-btcedu-trigger.conf` is a drop-in for the neighbouring

@@ -22,12 +22,19 @@ import requests
 logger = logging.getLogger(__name__)
 
 OPENAI_CREDIT_SNAPSHOT_KEY = "openai_credit_snapshot"
+HEYGEN_CREDIT_SNAPSHOT_KEY = "heygen_credit_snapshot"
 
 # Thresholds for status colouring
 _THRESHOLD_LOW_USD = 5.0  # < $5 remaining → warn
 _THRESHOLD_CRITICAL_USD = 2.0  # < $2 remaining → alert
 _THRESHOLD_LOW_CHARS = 30_000  # < 30k chars → warn (ElevenLabs)
 _THRESHOLD_CRITICAL_CHARS = 10_000
+# HeyGen web credits are only readable through a signed-in browser, so the
+# dashboard shows the last stored reading (``btcedu heygen-web-check``).
+HEYGEN_LOW_CREDITS = 150
+_HEYGEN_CRITICAL_CREDITS = 50
+_HEYGEN_READING_MAX_AGE = timedelta(days=2)
+_HEYGEN_URL = "https://app.heygen.com"
 _EPISODE_WARNING_THRESHOLD = 2
 _RECENT_EPISODE_SAMPLE_SIZE = 10
 _QUOTA_FAILURE_MAX_AGE_DAYS = 7
@@ -52,6 +59,9 @@ class CreditStatus:
     chars_used: int | None = None
     chars_limit: int | None = None
     tier: str | None = None
+
+    # Live-balance shape (plan credits, e.g. HeyGen web)
+    credits_remaining: int | None = None
 
     # Usage-tracking shape (30-day rolling)
     spent_30d_usd: float | None = None
@@ -375,6 +385,90 @@ def _query_usage_only(
 # ---------------------------------------------------------------------------
 
 
+def parse_heygen_credits(text: str) -> int:
+    """``"933"`` or ``"1.234"`` (German thousands separator) as a whole number."""
+    value = text.strip()
+    if re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", value):
+        return int(re.sub(r"[.,]", "", value))
+    if re.fullmatch(r"\d+(?:[.,]\d+)?", value):
+        return int(float(value.replace(",", ".")))
+    raise ValueError(f"unreadable HeyGen credit balance: {text!r}")
+
+
+def _heygen_snapshot(session) -> dict:
+    from btcedu.models.app_setting import get_setting
+
+    raw = get_setting(session, HEYGEN_CREDIT_SNAPSHOT_KEY)
+    if not raw:
+        return {}
+    try:
+        snapshot = json.loads(raw)
+    except json.JSONDecodeError:
+        logger.warning("Ignoring invalid HeyGen credit snapshot")
+        return {}
+    return snapshot if isinstance(snapshot, dict) else {}
+
+
+def record_heygen_credits(
+    session, settings, credits_text: str, now: datetime | None = None
+) -> dict:
+    """Store the HeyGen web credit reading; alert once a day when it runs low.
+
+    ``set_setting`` commits the reading. Avatar episodes stop when the credits
+    run out, so the warning comes while a top-up is still possible.
+    """
+    from btcedu.models.app_setting import set_setting
+
+    credits = parse_heygen_credits(credits_text)
+    now = now or datetime.now(UTC)
+    today = now.date().isoformat()
+    alerted_on = _heygen_snapshot(session).get("alerted_on", "")
+    if credits < HEYGEN_LOW_CREDITS and alerted_on != today:
+        from btcedu.services.notify_service import send_alert
+
+        sent = send_alert(
+            settings,
+            "\u26a0\ufe0f HeyGen-Guthaben niedrig\n"
+            f"Noch {credits} Credits (Warnschwelle {HEYGEN_LOW_CREDITS}).\n"
+            "Ohne Credits entstehen keine Avatar-Folgen mehr — bitte rechtzeitig "
+            f"aufladen: {_HEYGEN_URL}",
+        )
+        if sent:
+            alerted_on = today
+    snapshot = {"credits": credits, "checked_at": now.isoformat(), "alerted_on": alerted_on}
+    set_setting(session, HEYGEN_CREDIT_SNAPSHOT_KEY, json.dumps(snapshot))
+    return snapshot
+
+
+def _query_heygen(session, now: datetime | None = None) -> CreditStatus:
+    s = CreditStatus(
+        provider="heygen",
+        kind="live_balance",
+        display_name="HeyGen (Avatar, Web-Plan)",
+        dashboard_url=_HEYGEN_URL,
+    )
+    snapshot = _heygen_snapshot(session)
+    checked_at = _parse_snapshot_timestamp(snapshot.get("checked_at"))
+    credits = snapshot.get("credits")
+    if checked_at is None or not isinstance(credits, int):
+        s.note = "Noch kein Stand gespeichert — btcedu heygen-web-check liest ihn aus."
+        return s
+    s.credits_remaining = credits
+    s.credit_snapshot_at = checked_at.isoformat()
+    if credits < _HEYGEN_CRITICAL_CREDITS:
+        s.status = "critical"
+    elif credits < HEYGEN_LOW_CREDITS:
+        s.status = "warn"
+    else:
+        s.status = "ok"
+    if (now or datetime.now(UTC)) - checked_at > _HEYGEN_READING_MAX_AGE:
+        s.error = (
+            "Stand veraltet — die tägliche Prüfung (Crontab, btcedu heygen-web-check) "
+            "lieferte seit über zwei Tagen keinen Stand."
+        )
+    return s
+
+
 def get_all_credits(session, settings) -> list[CreditStatus]:
     """Return credit / usage status for every external API used by the pipeline."""
     results: list[CreditStatus] = []
@@ -382,6 +476,7 @@ def get_all_credits(session, settings) -> list[CreditStatus]:
     # 1. Live balance queries
     results.extend(_query_elevenlabs_accounts(settings))
     results.append(_query_fal(getattr(settings, "fal_api_key", "")))
+    results.append(_query_heygen(session))
 
     # 2. Usage-tracking-only providers
     openai = _query_usage_only(
@@ -454,6 +549,7 @@ def to_dict(status: CreditStatus) -> dict:
             else None
         ),
         "tier": status.tier,
+        "credits_remaining": status.credits_remaining,
         "spent_today_usd": status.spent_today_usd,
         "spent_7d_usd": status.spent_7d_usd,
         "spent_30d_usd": status.spent_30d_usd,

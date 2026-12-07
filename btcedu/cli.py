@@ -2851,14 +2851,26 @@ _HEYGEN_PROFILE = click.option(
 @_HEYGEN_PROFILE
 @click.pass_context
 def heygen_web_check(ctx: click.Context, profile: str) -> None:
-    """Verify the HeyGen web profile is signed in and show the credits left."""
-    from btcedu.services.anchor_service import AnchorAPIError
+    """Verify the HeyGen web profile is signed in and record the credits left.
 
+    The reading feeds the dashboard and alerts once a day below the threshold.
+    """
+    from btcedu.services.anchor_service import AnchorAPIError
+    from btcedu.services.credits_service import HEYGEN_LOW_CREDITS, record_heygen_credits
+
+    settings = ctx.obj["settings"]
     try:
-        credits = _heygen_web_service(ctx.obj["settings"], profile).check_session()
+        credits = _heygen_web_service(settings, profile).check_session()
     except AnchorAPIError as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(f"[OK] HeyGen web signed in, {credits} credits left")
+    with ctx.obj["session_factory"]() as session:
+        try:
+            snapshot = record_heygen_credits(session, settings, credits)
+        except ValueError as exc:
+            raise click.ClickException(str(exc)) from exc
+    if snapshot["credits"] < HEYGEN_LOW_CREDITS:
+        click.echo(f"[WARN] below {HEYGEN_LOW_CREDITS} credits — top up the HeyGen plan")
 
 
 @cli.command(name="heygen-web-clip")
@@ -2999,6 +3011,10 @@ def credits_cmd(ctx: click.Context, as_json: bool) -> None:
                 )
             if s.tier:
                 click.echo(f"    Tier: {s.tier}")
+            if s.credits_remaining is not None:
+                click.echo(f"    Credits: {s.credits_remaining:,} left ({s.credit_snapshot_at})")
+            elif s.provider == "heygen" and s.note:
+                click.echo(f"    ({s.note})")
         else:  # usage_tracking
             click.echo(
                 f"    Spent today: ${s.spent_today_usd or 0:.2f}  |  "

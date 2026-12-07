@@ -70,7 +70,11 @@ resume episodes that are parked on a pending gate.
 A 'hold' whose upheld findings all belong to stories is resolved without a
 person: the broadcast script leaves those stories out (`script_omissions.json`,
 reason "çeviri denetimi"), and `adjudication_publish_hold` ignores holds that
-only concern omitted stories. Upheld findings without a story keep the hold.
+only concern omitted stories. Before that, upheld findings are re-translated with the
+adjudicator's reason as instruction, on their own budget (`quality_gate.max_adjudication_repairs`,
+separate from the YELLOW `max_automatic_retries`), including transcript findings. A finding
+without a `story_id` is assigned through its transcript segments (`stories.json`); only one
+that maps to no single story keeps the hold.
 Publish honors the current artifact-bound `translation_qa` approval for both
 the non-green gate and its open critical findings. Findings remain in the audit;
 changing the gate or narration invalidates that approval.

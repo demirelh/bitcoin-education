@@ -387,6 +387,9 @@ def _default_qa_config(settings: Settings) -> dict:
         },
         "quality_gate": {
             "max_automatic_retries": 2,
+            # Repairs of findings an adjudicator upheld have their own budget, so
+            # routine YELLOW repairs can never use up the fix for a confirmed error.
+            "max_adjudication_repairs": 2,
             "block_on_critical": True,
             "block_on_missing_story": True,
             "block_on_unresolved_transcript": True,
@@ -1740,12 +1743,17 @@ def build_story_findings(gate: dict) -> dict[str, list[dict]]:
             continue
         if finding.get("contradiction") and not finding.get("structural_invariant"):
             continue
-        if finding.get("review_required") or finding.get("source_unreliable"):
+        # An adjudicator-upheld finding carries a concrete instruction, so it is
+        # repaired even when it stems from an unreliable transcript passage.
+        upheld = bool(finding.get("adjudication_upheld"))
+        if not upheld and (finding.get("review_required") or finding.get("source_unreliable")):
             continue
         story_id = finding.get("story_id")
         if not story_id:
             continue
-        if _category_bucket(finding.get("category", "")) in {"cost", "transcript"}:
+        if _category_bucket(finding.get("category", "")) == "cost":
+            continue
+        if not upheld and _category_bucket(finding.get("category", "")) == "transcript":
             continue
         if finding.get("category") == "qa_model_error":
             continue
@@ -2052,10 +2060,16 @@ def repair_upheld_findings(
         return None
     episode = session.query(Episode).filter(Episode.episode_id == episode_id).first()
     config = resolve_qa_config(settings, episode) if episode else {}
-    max_retries = int(config.get("quality_gate", {}).get("max_automatic_retries", 2))
+    max_repairs = int(config.get("quality_gate", {}).get("max_adjudication_repairs", 2))
     generation = int(gate.get("retry_generation", 0))
-    if generation >= max_retries:
+    done = sum(
+        1
+        for entry in gate.get("retry_history") or []
+        if entry.get("note") == "upheld by gate adjudication"
+    )
+    if done >= max_repairs:
         return None
+    segment_story = _segment_story_map(settings, episode_id)
     # The adjudicator's reason says what exactly is wrong; hand it to the repair.
     notes = {
         d.get("finding_id"): str(d.get("reason") or "").strip()
@@ -2067,6 +2081,8 @@ def repair_upheld_findings(
         "findings": [
             {
                 **f,
+                "story_id": _finding_story_id(f, segment_story),
+                "adjudication_upheld": True,
                 "required_action": " ".join(
                     part
                     for part in (
@@ -2414,6 +2430,37 @@ def _current_adjudication(settings: Settings, episode_id: str) -> tuple[dict, di
     return audit, gate
 
 
+def _segment_story_map(settings: Settings, episode_id: str) -> dict[str, str]:
+    """Transcript segment id -> story id, from ``stories.json``."""
+    path = Path(settings.outputs_dir) / episode_id / "stories.json"
+    try:
+        stories = json.loads(path.read_text(encoding="utf-8")).get("stories") or []
+    except (OSError, ValueError, AttributeError):
+        return {}
+    return {
+        str(seg): str(story["story_id"])
+        for story in stories
+        if isinstance(story, dict) and story.get("story_id")
+        for seg in story.get("source_segment_ids") or []
+    }
+
+
+def _finding_story_id(finding: dict, segment_story: dict[str, str]) -> str | None:
+    """The finding's story, or the single story its transcript segments belong to.
+
+    Transcript findings carry only segment ids; without this they could neither
+    be repaired nor left out of the broadcast.
+    """
+    if finding.get("story_id"):
+        return str(finding["story_id"])
+    segments = list(finding.get("source_segment_ids") or []) + list(
+        finding.get("segment_ids") or []
+    )
+    stories = {segment_story.get(str(seg)) for seg in segments}
+    stories.discard(None)
+    return stories.pop() if len(stories) == 1 else None
+
+
 def adjudication_upheld_story_ids(settings: Settings, episode_id: str) -> set[str] | None:
     """Stories carrying a finding the current adjudication upheld in a clean 'hold'.
 
@@ -2434,7 +2481,10 @@ def adjudication_upheld_story_ids(settings: Settings, episode_id: str) -> set[st
     }
     if not upheld:
         return None
-    story_by_finding = {f.get("finding_id"): f.get("story_id") for f in gate.get("findings") or []}
+    segment_story = _segment_story_map(settings, episode_id)
+    story_by_finding = {
+        f.get("finding_id"): _finding_story_id(f, segment_story) for f in gate.get("findings") or []
+    }
     stories = {story_by_finding.get(fid) for fid in upheld}
     if None in stories or "" in stories:
         return None

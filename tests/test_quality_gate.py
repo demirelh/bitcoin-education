@@ -1640,3 +1640,83 @@ def test_upheld_finding_without_story_cannot_be_cut_out(tmp_path):
     settings = _hold_artifacts(tmp_path, upheld_story=None, omitted=("s09",))
     assert adjudication_upheld_story_ids(settings, "ep-h") is None
     assert adjudication_publish_hold(settings, "ep-h") is not None
+
+
+def test_transcript_finding_is_mapped_to_its_story_by_segment(tmp_path):
+    from btcedu.core.qa_reviewer import adjudication_publish_hold, adjudication_upheld_story_ids
+
+    settings = _hold_artifacts(tmp_path, upheld_story=None, omitted=("s09",))
+    out = tmp_path / "outputs" / "ep-h"
+    gate_path = out / "translation_quality_gate.json"
+    gate = json.loads(gate_path.read_text(encoding="utf-8"))
+    gate["findings"][0]["source_segment_ids"] = ["seg-0295"]
+    gate_path.write_text(json.dumps(gate), encoding="utf-8")
+    audit = json.loads((out / "gate_adjudication.json").read_text(encoding="utf-8"))
+    audit["gate_sha256"] = hashlib.sha256(gate_path.read_bytes()).hexdigest()
+    (out / "gate_adjudication.json").write_text(json.dumps(audit), encoding="utf-8")
+    (out / "stories.json").write_text(
+        json.dumps({"stories": [{"story_id": "s09", "source_segment_ids": ["seg-0295"]}]}),
+        encoding="utf-8",
+    )
+
+    assert adjudication_upheld_story_ids(settings, "ep-h") == {"s09"}
+    assert adjudication_publish_hold(settings, "ep-h") is None
+
+
+def test_upheld_repair_has_its_own_budget_and_includes_transcript_findings(db_session, tmp_path):
+    from btcedu.core.qa_reviewer import GateAdjudicationResult, repair_upheld_findings
+
+    episode, settings = _make_episode(
+        db_session, tmp_path, [("s01", "Text.", "Metin.", True)], profile="tagesschau_tr"
+    )
+    out = tmp_path / "outputs" / "ep-gate"
+    (out / "stories.json").write_text(
+        json.dumps({"stories": [{"story_id": "s01", "source_segment_ids": ["seg-0001"]}]}),
+        encoding="utf-8",
+    )
+    # Both routine repairs are already spent on minor findings.
+    gate = {
+        "decision": "yellow",
+        "retry_generation": 2,
+        "retry_history": [{"generation": 1}, {"generation": 2}],
+        "findings": [
+            {
+                "finding_id": "qa-9",
+                "story_id": None,
+                "source_segment_ids": ["seg-0001"],
+                "category": "unresolved_transcript_conflicting_transcriptions",
+                "severity": "major",
+                "status": "open",
+                "review_required": True,
+            }
+        ],
+    }
+    (out / "translation_quality_gate.json").write_text(json.dumps(gate), encoding="utf-8")
+    adjudication = GateAdjudicationResult(
+        performed=True,
+        verdict="hold",
+        finding_decisions=[
+            {"finding_id": "qa-9", "decision": "uphold", "reason": "name is invented"}
+        ],
+    )
+    seen = []
+
+    def fake_repair(session, episode_id, settings, gate):
+        from btcedu.core.qa_reviewer import build_story_findings
+
+        seen.append(build_story_findings(gate))
+        return ["s01"]
+
+    with (
+        patch("btcedu.core.qa_reviewer.apply_targeted_repair", side_effect=fake_repair),
+        patch("btcedu.core.qa_reviewer.generate_qa_review", return_value="re-gated"),
+    ):
+        assert repair_upheld_findings(db_session, "ep-gate", settings, adjudication) == "re-gated"
+
+    assert list(seen[0]) == ["s01"]
+    assert "name is invented" in seen[0]["s01"][0]["required_action"]
+
+    gate["retry_history"] += [{"note": "upheld by gate adjudication"}] * 2
+    (out / "translation_quality_gate.json").write_text(json.dumps(gate), encoding="utf-8")
+    with patch("btcedu.core.qa_reviewer.apply_targeted_repair", side_effect=fake_repair):
+        assert repair_upheld_findings(db_session, "ep-gate", settings, adjudication) is None

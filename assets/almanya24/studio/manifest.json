@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "studio_version": "1.1.0",
-  "asset_version": "1.1.0",
+  "asset_version": "1.0.0",
   "name": "ALMANYA24 Studio (LED wall, Shirley medium shot)",
   "width": 1920,
   "height": 1080,
@@ -128,10 +128,5 @@
     "source": "AI-generated studio photo (Ideogram V2, upscaled x2), 2026-12-01",
     "builder": "src/build_studio.py",
     "rights": "generated with the project's own Ideogram account; no third-party footage"
-  },
-  "foreground_layer": {
-    "path": "layers/desk_front.webp",
-    "kind": "image",
-    "sha256": "9a185ef49d629a0851c3dc2b4af13731e89068a9241da2c82bf0fa209ca80e21"
   }
 }

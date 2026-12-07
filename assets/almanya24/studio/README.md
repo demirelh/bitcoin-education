@@ -15,11 +15,6 @@ medium-shot plate and wall layer, the cut-out `plate/world.webp` for the opening
 camera move, and `manifest.json` with every asset's `sha256`. It passes the
 readiness check and has been active since the presenter pilot (2026-12-05).
 
-`src/build_desk.py` cuts the desk out of the set layer into
-`layers/desk_front.webp`, the `foreground_layer` drawn over the presenter: she
-stands behind the desk, and nothing below its top edge shows (2026-12-07). The
-opening camera move carries the same layer with the camera.
-
 ## Making the studio real
 
 1. Produce the assets listed in `manifest.example.json` at 1920×1080.

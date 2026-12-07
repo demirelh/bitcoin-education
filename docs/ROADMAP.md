@@ -234,6 +234,21 @@ mehrere Kameras (lebendiger).
   dass das HeyGen-Abo die kommerzielle Nutzung auf YouTube erlaubt*
 - [x] **Du:** Nach dem Pilot entscheiden: Avatar dauerhaft? – *07.12.: ja, Avatar bleibt an;
   Cron-Zeile von `enable-anchor.sh` entfernt, `ANCHOR_ENABLED=true` bleibt*
+- [ ] **Agent:** Betreiber-Kritik 07.12. an der Folge 06.12.
+  - [x] Aufzählungspunkte („BUGÜN“) zu früh – *`6731810`: Einblendungen ignorierten den
+    2,5-s-Vorlauf der Studio-Kamerafahrt; jetzt synchron, Szenen-Cache berücksichtigt
+    Einblendezeiten (QA freigegeben)*
+  - [x] Stimme – *06.12. sprach noch Nazlı Yeni; İrem mit Studioklang gilt seit `5cf6688`,
+    erste Folge 07.12.*
+  - [ ] Intro billig, Musik zu kurz – *3D-Intro (Kamerafahrt über die Deutschlandkarte,
+    dann Logo, Datum per Folge) als Clip gerendert; 6 Titelmusik-Varianten (Eleven Music,
+    Creator-Tarif: kommerziell ohne Namensnennung) mit Nachlauf unter der Begrüßung als
+    Vorschau in `data/assets/tagesschau_tr/intro3d/preview/`.* **Du:** Variante wählen;
+    **Agent:** danach Einbau hinter Profilschalter (Intro-Clip + Datum, Musik läuft
+    abgesenkt unter dem Eröffnungskapitel weiter und blendet aus), Karte oben nicht anschneiden
+  - [ ] Avatar wirkt unecht – *`7ac628c`: Moderatorin steht hinter statt vor dem Pult (größter
+    Klebe-Effekt).* **Agent:** Vergleichsclip HeyGen Avatar IV vs. III mit gleicher Stimme
+    (wenige Credits), danach Empfehlung; langfristig eigenes Markengesicht (Option B)
 - [ ] **Agent:** Wetter in Avatar-Folgen verbessern – heute liest die Moderatorin das Wetter
   ≈ 65 s lang im Studio (`studio_weather_handover`); prüfen, ob die bestehende Wetterkarte
   (Vollbild nach kurzer Übergabe wie bei der tagesschau, oder auf der LED-Wand neben ihr)
@@ -384,10 +399,12 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    Videokapitel und eigenes Vorschaubild (Kanal seit 07.12. bestätigt), und das Log
    `data/logs/heygen-credits.log` nach dem ersten Cron-Lauf (08.12. 12:30).
 2. **Du:** Testmail an `info@almanya24.de` schicken (muss in Gmail ankommen, notfalls im Spam).
-3. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
+3. **Du:** Titelmusik wählen (Vorschauen `data/assets/tagesschau_tr/intro3d/preview/`); dann
+   **Agent:** 3D-Intro + Musiknachlauf einbauen; Avatar-IV-Vergleichsclip (vormittags).
+4. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
    vs. LED-Wand) und Empfehlung.
-4. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
-5. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf „Öffentlich".
+5. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
+6. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf „Öffentlich".
 
 ## Einordnung älterer Pläne
 
@@ -402,6 +419,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-07 | Betreiber-Kritik an 06.12. bearbeitet: Aufzählung synchron (`6731810`, Ursache Studio-Vorlauf), Pult-Korrektur (`7ac628c`), İrem-Stimme ab 07.12. (`5cf6688`); 3D-Intro-Clip und 6 Titelmusik-Varianten (Eleven Music, ≈ 0,5 USD) als Vorschau, Einbau nach Betreiberwahl |
 | 2026-12-07 | Kontakt auf `info@almanya24.de` umgestellt (Betreiber-Entscheidung): Strato-Filter leitet an die bisherige Gmail-Adresse weiter (Kopie bleibt im Postfach); `.env`-Kontakte und statische Rechtstexte angepasst; Einspielen nach `/var/www` braucht sudo, die Künye der Nachrichtenseite folgt mit dem nächsten Tageslauf |
 | 2026-12-07 | YouTube-Kanal bestätigt (Betreiber). Strato (Agent): Subdomain `admin.almanya24.de` als CNAME auf `almanya24.de` (öffentlich aufgelöst), `info@almanya24.de` als Alias auf dem einzigen Postfach (Empfang geprüft); Admin-Panel https://admin.almanya24.de/ live (Caddy-Block vom Betreiber per sudo eingespielt, Zertifikat und Anmeldung geprüft) |
 | 2026-12-07 | Avatar bleibt dauerhaft an (Betreiber), Pilot-Abschaltung aus der Crontab entfernt. Rekorder abgesichert: Nachschnitt hinter das Wetter, wenn es über den Schnitt läuft (`8315a9b`; Nachlauf 05.12. vollständig bestätigt, 28.11.–04.12. unverändert), später Live-Start geht an die Mediathek (`2e3cebf`); gilt ab der Aufnahme 07.12. HeyGen-Guthaben wird täglich gelesen, Warnung unter 150 Credits, Anzeige im Dashboard (`1127ac1`, Stand 933) |

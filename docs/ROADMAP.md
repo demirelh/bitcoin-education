@@ -230,7 +230,14 @@ mehrere Kameras (lebendiger).
   dahin nicht online ist. Folge: alle unveröffentlichten Renders (u. a. 01.–03.12.) gelten
   als veraltet (Studio im Fingerabdruck) und bräuchten `render --force` + Gate 3 – verwerfen*
 - [ ] **Agent:** 3 Folgen mit Avatar `unlisted` (ab 06.12.), Vergleich der Zuschauerbindung
-  mit/ohne Avatar
+  mit/ohne Avatar – *07.12.: 2 von 3 veröffentlicht (05.12., 06.12.); Betreiber bestätigt,
+  dass das HeyGen-Abo die kommerzielle Nutzung auf YouTube erlaubt*
+- [ ] **Du:** Nach dem Pilot entscheiden: Avatar dauerhaft? Das Cron-Skript schaltet ihn nach
+  der dritten veröffentlichten Folge (voraussichtlich 08.12. 06:00) wieder ab
+- [ ] **Agent:** Wetter in Avatar-Folgen verbessern – heute liest die Moderatorin das Wetter
+  ≈ 65 s lang im Studio (`studio_weather_handover`); prüfen, ob die bestehende Wetterkarte
+  (Vollbild nach kurzer Übergabe wie bei der tagesschau, oder auf der LED-Wand neben ihr)
+  besser aussieht – Vergleichsrender an einer echten Folge, dann Entscheidung
 
 ### M4 – Pünktlichkeit und Kosten
 
@@ -244,6 +251,12 @@ mehrere Kameras (lebendiger).
 - [ ] ~~**Agent:** Textmodelle des Produktionspfads auf direkte API mit Kostenerfassung (E3)~~ entfällt nach E3 (Copilot CLI bleibt)
 - [ ] **Agent:** Hörprobe ElevenLabs-Modelle; Transkriptionsvergleich per `regression-run` (braucht Budget)
 - [ ] Ziel erreicht: 7 Tage in Folge vor 21:30 Uhr online
+- [ ] **Agent:** Aufnahme absichern (`~/projects/ard-recorder`) – seit 05.12. verworfen, Folge
+  kam dann erst über den YouTube-Upload: 05.12. Endschnitt an einer Pause **vor** dem Wetter
+  (Rohdatei vollständig), 06.12. Live-Stream nach 280 s abgebrochen, Neustart 20:05 ohne die
+  ersten 5 min; Ziel: Endschnitt nie vor dem Wetter, bei Abbruch Rohdatei/Mediathek nutzen
+- [ ] **Agent:** HeyGen-Guthaben überwachen – 933 Credits übrig (07.12.), ≈ 20–30 je
+  Avatar-Folge ≈ 1 Monat; WhatsApp-Warnung unter 150, Stand im Dashboard
 
 ### M5 – Wachstum
 
@@ -251,6 +264,10 @@ mehrere Kameras (lebendiger).
 - [ ] **Agent:** Titel nach Neugier-Muster, Playlisten nach Thema, angehefteter Kommentar mit Website-Link
 - [ ] **Agent:** Shorts 9:16 je Meldung aus vorhandenen Bausteinen (keine zweite Render-Logik)
 - [ ] **Agent:** YouTube-Statistik (Aufrufe, Klickrate, Zuschauerkurve) ins Dashboard
+- [ ] **Du:** YouTube-Kanal bestätigen (Telefonnummer in YouTube Studio) – Voraussetzung, dass
+  YouTube die Videokapitel und eigene Vorschaubilder anzeigt. Die Kapitelmarken stehen schon in
+  jeder Beschreibung (Zeitleiste aus dem Render, erste 0:00, je ≥ 10 s)
+- [ ] **Agent:** Nach der Bestätigung Kapitel an einer Folge prüfen; ältere Uploads nicht ändern
 - [ ] **Du:** Instagram-Business-Konto und Meta-App, falls Reels gewünscht
 
 ### M6 – Website live
@@ -260,6 +277,13 @@ mehrere Kameras (lebendiger).
 - [ ] **Agent + Du:** Impressum (verantwortliche Person für journalistische Inhalte), Datenschutz, Korrekturhinweise
 - [ ] **Agent:** Sitemap, strukturierte Daten `NewsArticle`, Verlinkung Video ↔ Artikel
 - [ ] **Du:** Google Search Console, später Google News und AdSense
+- [ ] **Du:** E-Mail `info@almanya24.de` im Strato-Kundenbereich anlegen (Postfach oder
+  Weiterleitung; der MX-Eintrag zeigt bereits auf Strato), danach Impressum/Kanal ergänzen
+- [ ] **Du + Agent:** Admin-Panel unter `admin.almanya24.de` = heutiges Dashboard
+  (sahimi.app/dashboard). Empfehlung statt `almanya24.de/admin`: eigener Ursprung (Cookies und
+  Sitzung getrennt von der öffentlichen Seite), nicht über die Website auffindbar, später
+  leicht abzuschotten. Du: Subdomain bei Strato + DynDNS; Agent: Caddy-Block und Dashboard
+  dorthin; Du: Caddy neu laden (sudo); sahimi.app/dashboard leitet danach um
 
 ### M7 – Monetarisierung
 
@@ -333,18 +357,19 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 ## Nächste Schritte
 
-1. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
-2. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf
-   „Öffentlich" stellen.
-3. **Du:** Offene Publish-Freigaben 25.–29.11. und 03.12. im Dashboard verwerfen – zu alt
-   (29.11. ist längst online), und seit dem Studio-Manifest gelten unveröffentlichte Renders
-   ohnehin als veraltet.
-4. **Agent:** 06.12. morgens prüfen, dass der Cron-Job `ANCHOR_ENABLED=true` gesetzt hat
-   (`~/.config/btcedu/enable-anchor.log`); abends die erste Avatar-Folge begleiten.
-5. **Du (06.–08.12. abends):** je Pilotfolge zuerst die Moderatorin-Clips im Dashboard
-   freigeben, danach den Upload (`unlisted`). Nach der dritten veröffentlichten Folge
-   (spätestens 12.12.) schaltet der Cron-Job den Avatar selbst wieder ab; danach Vergleich der
-   Zuschauerbindung (YouTube Studio).
+1. **Du:** YouTube-Kanal bestätigen (Telefonnummer in YouTube Studio) – ohne das zeigt YouTube
+   weder Videokapitel noch eigene Vorschaubilder.
+2. **Du:** Entscheiden, ob der Avatar nach dem Pilot bleibt (sonst schaltet ihn das
+   Cron-Skript nach der dritten veröffentlichten Folge ab, voraussichtlich 08.12. 06:00).
+3. **Agent:** Aufnahme absichern (ard-recorder): Endschnitt nie vor dem Wetter, bei
+   Stream-Abbruch Rohdatei oder Mediathek statt verkürzter Aufnahme.
+4. **Du:** `info@almanya24.de` bei Strato anlegen; Subdomain `admin.almanya24.de` anlegen und
+   in die DynDNS aufnehmen. Danach **Agent:** Admin-Panel dorthin (Caddy-Block, Umleitung).
+5. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
+   vs. LED-Wand) und Empfehlung.
+6. **Agent:** HeyGen-Guthaben überwachen (Warnung unter 150 Credits).
+7. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
+8. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf „Öffentlich".
 
 ## Einordnung älterer Pläne
 
@@ -359,6 +384,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-07 | Stand geprüft: Avatar-Folgen 05.12. und 06.12. veröffentlicht (2 von 3 Pilotfolgen), 03.12. nachträglich ohne Avatar; HeyGen 933 Credits. Lokale Aufnahme seit 05.12. vom Rekorder verworfen (`completion_verified: false`: Schnitt vor dem Wetter bzw. Stream-Abbruch), daher Verarbeitung erst über den YouTube-Upload. Kapitelmarken stehen in jeder Beschreibung, YouTube zeigt sie erst nach Kanalbestätigung. Neue Punkte des Betreibers aufgenommen: Kapitel, info@almanya24.de, Admin-Panel admin.almanya24.de, Wetter in Avatar-Folgen |
 | 2026-12-07 | Folgen 06.12. (https://youtu.be/EXzZRCsdM8U, erste mit Überblendungen/Nahkamera) und 03.12. (https://youtu.be/kJ3pL_vV7rg, ohne Avatar wie ursprünglich) auf Betreiber-Entscheidung trotz Übersetzungs-Hold veröffentlicht. Ursache des Holds behoben (`9799399`): bestätigte Befunde des Schiedsmodells werden mit eigenem Budget `quality_gate.max_adjudication_repairs` (2) nachübersetzt statt am aufgebrauchten YELLOW-Budget zu scheitern, auch Transkript-Befunde; Befunde ohne `story_id` werden über ihre Segmente einer Meldung zugeordnet, damit sie repariert oder notfalls aus der Sendung genommen werden. |
 | 2026-12-06 | Feinschliff Avatar-Folge (Zuschauer-Bewertung Punkte 3–7): Bildprüfung per Vision (`imagegen.vision_check`, Copilot-CLI/claude-sonnet-5.5, fail-open; ≈17–28 Copilot-Credits/Folge, da Anthropic/OpenAI ohne Guthaben); Überblendungen 0,4 s zwischen Moderation und Bild, Kapitelanfang blendet aus dem letzten Bild des Vorkapitels; lange Moderationen (≥16 s) schneiden an einer Sprechpause auf die Nahkamera `studio_anchor_close`; Laufband aus; eigenes Vorschaubild `news_frame` (Moderatorin + Schlagzeile, setzt erst nach Kanal-Bestätigung per Telefon). Am Abend HeyGen-Bestellung 06.12. zweimal im Timeout („check template“) – Ursache Pi-Überlast durch neustartenden `immich-server` (Immich-DB-Laufwerk `/dev/sdb1` seit 20.10. weg), Container gestoppt, Bestellung danach ok. |
 | 2026-12-06 | Erste Avatar-Folge veröffentlicht: 05.12. (`8967kjWAr2A`) → https://youtu.be/f5WcYBL6rko (nicht gelistet). Zwei Fehler auf dem Weg behoben: Remote-Render übertrug `anchor_enabled` nicht (Runner verwarf den Studio-Plan, „Render input hash mismatch“); Gate 3 band die Render-Freigabe nicht an das neue Video, wenn eine alte Freigabe existierte (Publish scheiterte an `artifact_integrity`) |

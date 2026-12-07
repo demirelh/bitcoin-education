@@ -211,7 +211,7 @@ class TestProfileRegistry:
         voices = news.stage_config["tts"]["voices"]
         # Presenter names are machine-readable so the dashboard can attribute
         # each passage of the Turkish transcript to the voice that speaks it.
-        assert voices["anchor_female"]["display_name"] == "Nazlı Yeni"
+        assert voices["anchor_female"]["display_name"] == "İrem"
         assert voices["reporter_male"]["display_name"] == "Cavit"
         anchor = news.stage_config["anchor"]
         assert anchor["provider"] == "heygen"

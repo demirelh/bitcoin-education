@@ -289,14 +289,16 @@ mehrere Kameras (lebendiger).
   Adresse an (SMTP-Empfängerprüfung 250, unbekannte Adresse 550)*
   - [ ] **Du:** Entscheiden, ob Impressum/Kontakt (heute Gmail) und der Kanal auf `info@`
     umgestellt werden; dann Weiterleitung des Strato-Postfachs an eine gelesene Adresse
-- [ ] **Agent + Du:** Admin-Panel unter `admin.almanya24.de` = heutiges Dashboard
+- [x] **Agent + Du:** Admin-Panel unter `admin.almanya24.de` = heutiges Dashboard
   (sahimi.app/dashboard). Empfehlung statt `almanya24.de/admin`: eigener Ursprung (Cookies und
   Sitzung getrennt von der öffentlichen Seite), nicht über die Website auffindbar, später
   leicht abzuschotten. Du: Subdomain bei Strato + DynDNS; Agent: Caddy-Block und Dashboard
   dorthin; Du: Caddy neu laden (sudo); sahimi.app/dashboard leitet danach um – *07.12.:
   Subdomain angelegt, CNAME auf `almanya24.de` (folgt dessen DynDNS, löst öffentlich auf);
-  Caddy-Block geprüft in `data/public/install-almanya24-admin.sh` (`/` → `/dashboard/`,
-  gleiche Anmeldung); fehlt: einmal mit sudo ausführen, danach Umleitung von sahimi.app*
+  Caddy-Block per `data/public/install-almanya24-admin.sh` eingespielt (`/` → `/dashboard/`,
+  gleiche Anmeldung, Let's-Encrypt-Zertifikat bis 07.03.2027, unbekannte Pfade 404);
+  sahimi.app/dashboard bleibt parallel erreichbar (keine Umleitung nötig, nichts verlinkt
+  fest darauf)*
 
 ### M7 – Monetarisierung
 
@@ -370,19 +372,16 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 ## Nächste Schritte
 
-1. **Du:** `sudo bash data/public/install-almanya24-admin.sh` – schaltet
-   https://admin.almanya24.de/ auf das Dashboard (prüft DNS, sichert und validiert die
-   Caddy-Konfiguration, stellt bei Fehler den alten Stand wieder her).
-2. **Agent:** Prüfen, ob die lokale Aufnahme wieder durchkommt (08.12. früh: Sidecar
+1. **Agent:** Prüfen, ob die lokale Aufnahme wieder durchkommt (08.12. früh: Sidecar
    `completion_verified`, Folge aus `local_recorder` statt YouTube), an derselben Folge
    Videokapitel und eigenes Vorschaubild (Kanal seit 07.12. bestätigt), und das Log
    `data/logs/heygen-credits.log` nach dem ersten Cron-Lauf (08.12. 12:30).
-3. **Du:** Entscheiden, ob Impressum/Kontakt auf `info@almanya24.de` umgestellt werden (dann
+2. **Du:** Entscheiden, ob Impressum/Kontakt auf `info@almanya24.de` umgestellt werden (dann
    **Agent:** Weiterleitung des Strato-Postfachs und Texte anpassen).
-4. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
+3. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
    vs. LED-Wand) und Empfehlung.
-5. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
-6. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf „Öffentlich".
+4. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
+5. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf „Öffentlich".
 
 ## Einordnung älterer Pläne
 
@@ -397,7 +396,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
-| 2026-12-07 | YouTube-Kanal bestätigt (Betreiber). Strato (Agent): Subdomain `admin.almanya24.de` als CNAME auf `almanya24.de` (öffentlich aufgelöst), `info@almanya24.de` als Alias auf dem einzigen Postfach (Empfang geprüft); Caddy-Block für das Admin-Panel vorbereitet, Einspielen braucht sudo |
+| 2026-12-07 | YouTube-Kanal bestätigt (Betreiber). Strato (Agent): Subdomain `admin.almanya24.de` als CNAME auf `almanya24.de` (öffentlich aufgelöst), `info@almanya24.de` als Alias auf dem einzigen Postfach (Empfang geprüft); Admin-Panel https://admin.almanya24.de/ live (Caddy-Block vom Betreiber per sudo eingespielt, Zertifikat und Anmeldung geprüft) |
 | 2026-12-07 | Avatar bleibt dauerhaft an (Betreiber), Pilot-Abschaltung aus der Crontab entfernt. Rekorder abgesichert: Nachschnitt hinter das Wetter, wenn es über den Schnitt läuft (`8315a9b`; Nachlauf 05.12. vollständig bestätigt, 28.11.–04.12. unverändert), später Live-Start geht an die Mediathek (`2e3cebf`); gilt ab der Aufnahme 07.12. HeyGen-Guthaben wird täglich gelesen, Warnung unter 150 Credits, Anzeige im Dashboard (`1127ac1`, Stand 933) |
 | 2026-12-07 | Stand geprüft: Avatar-Folgen 05.12. und 06.12. veröffentlicht (2 von 3 Pilotfolgen), 03.12. nachträglich ohne Avatar; HeyGen 933 Credits. Lokale Aufnahme seit 05.12. vom Rekorder verworfen (`completion_verified: false`: Schnitt vor dem Wetter bzw. Stream-Abbruch), daher Verarbeitung erst über den YouTube-Upload. Kapitelmarken stehen in jeder Beschreibung, YouTube zeigt sie erst nach Kanalbestätigung. Neue Punkte des Betreibers aufgenommen: Kapitel, info@almanya24.de, Admin-Panel admin.almanya24.de, Wetter in Avatar-Folgen |
 | 2026-12-07 | Folgen 06.12. (https://youtu.be/EXzZRCsdM8U, erste mit Überblendungen/Nahkamera) und 03.12. (https://youtu.be/kJ3pL_vV7rg, ohne Avatar wie ursprünglich) auf Betreiber-Entscheidung trotz Übersetzungs-Hold veröffentlicht. Ursache des Holds behoben (`9799399`): bestätigte Befunde des Schiedsmodells werden mit eigenem Budget `quality_gate.max_adjudication_repairs` (2) nachübersetzt statt am aufgebrauchten YELLOW-Budget zu scheitern, auch Transkript-Befunde; Befunde ohne `story_id` werden über ihre Segmente einer Meldung zugeordnet, damit sie repariert oder notfalls aus der Sendung genommen werden. |

@@ -287,8 +287,14 @@ mehrere Kameras (lebendiger).
 - [x] **Agent:** E-Mail `info@almanya24.de` anlegen – *07.12.: Alias auf dem einzigen Postfach
   des Domainpakets (`webmaster@`, 2 GB; weitere Postfächer kosten extra); Strato nimmt die
   Adresse an (SMTP-Empfängerprüfung 250, unbekannte Adresse 550)*
-  - [ ] **Du:** Entscheiden, ob Impressum/Kontakt (heute Gmail) und der Kanal auf `info@`
-    umgestellt werden; dann Weiterleitung des Strato-Postfachs an eine gelesene Adresse
+  - [x] **Du:** Entscheiden, ob Impressum/Kontakt auf `info@` umgestellt werden – *07.12.: ja.
+    Strato-Filter „info@almanya24.de weiterleiten“ (aktiv): Umleitung an die bisherige
+    Gmail-Adresse, Kopie bleibt im Postfach. Umgestellt: `NEWSROOM_SITE_CONTACT`,
+    `NEWSROOM_FETCH_CONTACT` (.env, Sicherung daneben), statische Seiten in
+    `data/public/almanya24` (Start, Impressum, Datenschutz, Nutzungsbedingungen)*
+    - [ ] **Du:** `sudo bash data/public/install-public-pages.sh` (kopiert die Seiten nach
+      `/var/www/almanya24`) und eine Testmail an `info@almanya24.de` schicken
+    - [ ] **Agent:** Künye der Nachrichtenseite nach dem Tageslauf 07.12. 21:16 prüfen
 - [x] **Agent + Du:** Admin-Panel unter `admin.almanya24.de` = heutiges Dashboard
   (sahimi.app/dashboard). Empfehlung statt `almanya24.de/admin`: eigener Ursprung (Cookies und
   Sitzung getrennt von der öffentlichen Seite), nicht über die Website auffindbar, später
@@ -376,8 +382,9 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    `completion_verified`, Folge aus `local_recorder` statt YouTube), an derselben Folge
    Videokapitel und eigenes Vorschaubild (Kanal seit 07.12. bestätigt), und das Log
    `data/logs/heygen-credits.log` nach dem ersten Cron-Lauf (08.12. 12:30).
-2. **Du:** Entscheiden, ob Impressum/Kontakt auf `info@almanya24.de` umgestellt werden (dann
-   **Agent:** Weiterleitung des Strato-Postfachs und Texte anpassen).
+2. **Du:** `sudo bash data/public/install-public-pages.sh` (Impressum, Datenschutz,
+   Nutzungsbedingungen mit `info@almanya24.de` online) und eine Testmail an `info@almanya24.de`
+   (muss in Gmail ankommen).
 3. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
    vs. LED-Wand) und Empfehlung.
 4. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
@@ -396,6 +403,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-07 | Kontakt auf `info@almanya24.de` umgestellt (Betreiber-Entscheidung): Strato-Filter leitet an die bisherige Gmail-Adresse weiter (Kopie bleibt im Postfach); `.env`-Kontakte und statische Rechtstexte angepasst; Einspielen nach `/var/www` braucht sudo, die Künye der Nachrichtenseite folgt mit dem nächsten Tageslauf |
 | 2026-12-07 | YouTube-Kanal bestätigt (Betreiber). Strato (Agent): Subdomain `admin.almanya24.de` als CNAME auf `almanya24.de` (öffentlich aufgelöst), `info@almanya24.de` als Alias auf dem einzigen Postfach (Empfang geprüft); Admin-Panel https://admin.almanya24.de/ live (Caddy-Block vom Betreiber per sudo eingespielt, Zertifikat und Anmeldung geprüft) |
 | 2026-12-07 | Avatar bleibt dauerhaft an (Betreiber), Pilot-Abschaltung aus der Crontab entfernt. Rekorder abgesichert: Nachschnitt hinter das Wetter, wenn es über den Schnitt läuft (`8315a9b`; Nachlauf 05.12. vollständig bestätigt, 28.11.–04.12. unverändert), später Live-Start geht an die Mediathek (`2e3cebf`); gilt ab der Aufnahme 07.12. HeyGen-Guthaben wird täglich gelesen, Warnung unter 150 Credits, Anzeige im Dashboard (`1127ac1`, Stand 933) |
 | 2026-12-07 | Stand geprüft: Avatar-Folgen 05.12. und 06.12. veröffentlicht (2 von 3 Pilotfolgen), 03.12. nachträglich ohne Avatar; HeyGen 933 Credits. Lokale Aufnahme seit 05.12. vom Rekorder verworfen (`completion_verified: false`: Schnitt vor dem Wetter bzw. Stream-Abbruch), daher Verarbeitung erst über den YouTube-Upload. Kapitelmarken stehen in jeder Beschreibung, YouTube zeigt sie erst nach Kanalbestätigung. Neue Punkte des Betreibers aufgenommen: Kapitel, info@almanya24.de, Admin-Panel admin.almanya24.de, Wetter in Avatar-Folgen |

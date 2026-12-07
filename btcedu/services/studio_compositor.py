@@ -623,6 +623,20 @@ def _move_world(request: StudioCompositeRequest, move: CameraMove) -> Image.Imag
     return base.convert("RGB")
 
 
+def _move_foreground(request: StudioCompositeRequest, move: CameraMove, size) -> Image.Image | None:
+    """The desk layer placed where the medium shot sits in the world, or None."""
+    manifest = request.manifest
+    if manifest.foreground_layer is None or manifest.foreground_layer.kind != ASSET_KIND_IMAGE:
+        return None
+    with Image.open(manifest.asset_path(manifest.foreground_layer)) as source:
+        layer = source.convert("RGBA").resize(
+            (move.end.width, move.end.height), Image.Resampling.LANCZOS
+        )
+    placed = Image.new("RGBA", size, (0, 0, 0, 0))
+    placed.paste(layer, (move.end.x, move.end.y))
+    return placed
+
+
 def _presenter_decoder(
     clip: str, scale: float, fps: int, offset: float = 0.0, length: float = 0.0
 ) -> tuple[list[str], tuple[int, int]]:
@@ -657,6 +671,7 @@ def _render_camera_move(
     anchor_x = end.x + presenter.anchor_x * end.width / width
     anchor_y = end.y + presenter.anchor_y * end.height / height
     world = _move_world(request, move)
+    foreground_world = _move_foreground(request, move, world.size)
     decode_cmd, (clip_w, clip_h) = _presenter_decoder(
         str(request.avatar_clip),
         presenter.scale,
@@ -688,6 +703,14 @@ def _render_camera_move(
             frame = frame.filter(ImageFilter.GaussianBlur(move.focus_blur * u))
         return frame
 
+    def foreground(u: float) -> Image.Image | None:
+        if foreground_world is None:
+            return None
+        x, y, w, h = camera(u)
+        return foreground_world.transform(
+            (width, height), Image.Transform.EXTENT, (x, y, x + w, y + h), Image.Resampling.BILINEAR
+        )
+
     with tempfile.TemporaryFile() as encode_log, tempfile.TemporaryFile() as decode_log:
         decoder = subprocess.Popen(decode_cmd, stdout=subprocess.PIPE, stderr=decode_log)
         encoder = subprocess.Popen(
@@ -697,6 +720,7 @@ def _render_camera_move(
         )
         try:
             held_background = None
+            held_foreground = None
             pres = None
             for n in range(total):
                 if time.monotonic() > deadline:
@@ -713,9 +737,12 @@ def _render_camera_move(
                 if u >= 1.0:
                     if held_background is None:
                         held_background = background(1.0)
+                        held_foreground = foreground(1.0)
                     frame = held_background.copy()
+                    front = held_foreground
                 else:
                     frame = background(u)
+                    front = foreground(u)
                 x, y, w, h = camera(u)
                 relative = (end.width / w) ** (1.0 + move.parallax)
                 shown = pres
@@ -725,6 +752,8 @@ def _render_camera_move(
                 left = (anchor_x - x) / w * width - shown.width / 2
                 top = (anchor_y - y) / h * height - shown.height
                 frame.paste(shown, (round(left), round(top)), shown)
+                if front is not None:
+                    frame.paste(front, (0, 0), front)
                 encoder.stdin.write(frame.tobytes())
             encoder.stdin.close()
             returncode = encoder.wait(timeout=max(1, deadline - time.monotonic()))

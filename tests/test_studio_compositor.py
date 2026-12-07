@@ -857,6 +857,41 @@ class TestCameraMove:
         top = pixel(last, 300, 20)
         assert top[1] > top[0] and top[1] > top[2]
 
+    def test_the_desk_stays_in_front_of_her_throughout_the_move(self, media, tmp_path):
+        """2026-12-07: she stood in front of the desk; a presenter stands behind it."""
+        from PIL import Image
+
+        desk = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        desk.paste((0, 0, 255, 255), (0, 160, WIDTH, HEIGHT))
+        desk.save(media["studio"] / "layers" / "front.png")
+        _move_studio(media)
+        manifest = _manifest(
+            media["studio"],
+            moves={OPENING: MOVE},
+            foreground_layer={"path": "layers/front.png", "kind": "image"},
+        )
+
+        result = composite_studio_scene(self._request(media, tmp_path, manifest=manifest))
+
+        def frame(at: float) -> bytes:
+            return subprocess.run(
+                [FFMPEG, "-v", "error", "-ss", str(at), "-i", result.output_path,
+                 "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                capture_output=True, timeout=120, check=True,
+            ).stdout
+
+        def pixel(data: bytes, x: int, y: int) -> tuple:
+            offset = (y * WIDTH + x) * 3
+            return tuple(data[offset : offset + 3])
+
+        first, last = frame(0.0), frame(1.2)
+        # Arrived: the desk covers her from row 160 down, above it she shows.
+        assert pixel(last, 70, 170)[2] > 150 and pixel(last, 70, 170)[0] < 90
+        assert pixel(last, 70, 150)[0] > 150
+        # At the start the desk travels with the camera: world rows 205-225 of
+        # the wide shot land at frame rows 137-150, where the floor would be.
+        assert pixel(first, 160, 145)[2] > 150 and pixel(first, 160, 145)[0] < 90
+
 
 class TestSharedClipWindow:
     """A bulletin ordered as one clip: each scene plays its own window of it."""

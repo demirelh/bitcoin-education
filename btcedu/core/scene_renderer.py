@@ -562,8 +562,18 @@ def _file_digest(path: Path) -> str:
 
 
 def _overlay_type(spec) -> str:
-    raw = getattr(spec, "type", "")
+    raw = getattr(spec, "overlay_type", "") or getattr(spec, "type", "")
     return str(getattr(raw, "value", raw))
+
+
+def _overlay_timing(spec) -> dict:
+    """What decides when an overlay shows; part of the scene hash."""
+    return {
+        "position": getattr(spec, "position", ""),
+        "start": round(float(getattr(spec, "start", 0.0) or 0.0), 3),
+        "end": round(float(getattr(spec, "end", 0.0) or 0.0), 3),
+        "items": [[str(text), round(float(at), 3)] for text, at in getattr(spec, "items", [])],
+    }
 
 
 def render_scene_chapter(
@@ -639,8 +649,7 @@ def render_scene_chapter(
             {
                 "type": _overlay_type(spec),
                 "text": getattr(spec, "text", ""),
-                "start": getattr(spec, "start_offset_seconds", 0.0),
-                "duration": getattr(spec, "duration_seconds", 0.0),
+                **_overlay_timing(spec),
             }
             for spec in (overlays or [])
         ],

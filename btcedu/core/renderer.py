@@ -756,7 +756,7 @@ def render_video(
                 animated_lower_thirds=_eff_lower_thirds,
                 key_facts_enabled=_eff_key_facts,
                 word_timings=(_tts_entry.get("metadata") or {}).get("word_timings"),
-                duration=float(duration),
+                duration=float(duration) - lead_in,
             )
             if (
                 _eff_location_map
@@ -767,7 +767,7 @@ def render_video(
                     chapter,
                     _previous_narration,
                     (_tts_entry.get("metadata") or {}).get("word_timings"),
-                    float(duration),
+                    float(duration) - lead_in,
                     render_dir / "maps",
                     _eff_font or settings.render_font,
                     _accent_color,
@@ -775,6 +775,7 @@ def render_video(
                 if _map_spec is not None:
                     overlay_specs.append(_map_spec)
             _previous_narration = chapter.narration.text
+            overlay_specs = _after_lead_in(overlay_specs, lead_in)
             # Weather cards carry their own header along the top edge.
             if (
                 _eff_topic_strip
@@ -1869,6 +1870,23 @@ def _chapter_to_overlay_specs(
         overlay_specs.append(spec)
 
     return overlay_specs
+
+
+def _after_lead_in(specs: list, lead_in: float) -> list:
+    """Overlays timed to the narration, moved behind the opening's silent lead-in."""
+    if lead_in <= 0:
+        return specs
+    from dataclasses import replace
+
+    return [
+        replace(
+            spec,
+            start=round(spec.start + lead_in, 3),
+            end=round(spec.end + lead_in, 3),
+            items=[(text, round(at + lead_in, 3)) for text, at in spec.items],
+        )
+        for spec in specs
+    ]
 
 
 def _key_facts_spec(chapter, overlay, font: str, word_timings, duration: float):

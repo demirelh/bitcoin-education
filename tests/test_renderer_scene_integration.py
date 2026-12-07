@@ -449,3 +449,42 @@ class TestSceneRenderEndToEnd:
         scenes = json.loads(result.manifest_path.read_text(encoding="utf-8"))["scenes"]
 
         assert all(s["reused"] is True for s in scenes)
+
+    def test_overlays_wait_for_the_opening_lead_in(self, db_session, settings, monkeypatch):
+        """2026-12-06: the rundown appeared 2.5 s before the presenter read each teaser."""
+        from btcedu.core import renderer as renderer_module
+        from btcedu.core import scene_renderer
+        from btcedu.services.ffmpeg_service import OverlaySpec
+
+        self._prepare(db_session, settings)
+        card = OverlaySpec(
+            text="BUGÜN",
+            overlay_type="key_facts",
+            fontsize=46,
+            fontcolor="white",
+            font="DejaVuSans-Bold",
+            position="center_panel",
+            start=0.4,
+            end=1.6,
+            items=[("A", 0.4), ("B", 1.1)],
+        )
+        monkeypatch.setattr(scene_renderer, "chapter_lead_in", lambda ctx, chapter_id: 0.5)
+        monkeypatch.setattr(
+            renderer_module, "_chapter_to_overlay_specs", lambda *args, **kwargs: [card]
+        )
+        received = []
+        real = renderer_module._render_scene_chapter
+
+        def spy(**kwargs):
+            received.append((kwargs["duration"], kwargs["overlays"]))
+            return real(**kwargs)
+
+        monkeypatch.setattr(renderer_module, "_render_scene_chapter", spy)
+
+        render_video(db_session, "ep001", settings)
+
+        ((duration, overlays),) = received
+        shifted = next(o for o in overlays if o.overlay_type == "key_facts")
+        assert (shifted.start, shifted.end) == (0.9, 2.1)
+        assert shifted.items == [("A", 0.9), ("B", 1.6)]
+        assert duration == pytest.approx(2.5)

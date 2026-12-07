@@ -191,15 +191,14 @@ stage_config:
     voice_id: "Q2IX97JeHBY3vNGzgM5s"  # Cavit (fallback / single-voice episodes)
     voices:
       anchor_female:
-        # Main anchor: İrem (Istanbul accent, low and authoritative; chosen by
-        # the operator on 2026-12-07 from studio-chain samples over Nazlı Yeni).
+        # Main anchor: Nazlı Yeni (Istanbul accent, professional).
         # Delivery is deliberately unhurried. At speed 1.05 the greeting ran at
         # 4.6 syllables a second with 0.34 s between sentences, which reads as
         # rushed rather than authoritative — a news anchor lands the sentence
         # and then leaves a beat. Slowing the voice stretches its own pauses
         # too, so the beat comes back without touching the approved text.
-        display_name: "İrem"
-        voice_id: "uvU9jrgGLWNPeNA4NgNT"
+        display_name: "Nazlı Yeni"
+        voice_id: "o9DOmAyPjfFu8AfoFAnM"
         # Higher stability and lower style keep the emphasis even. The variants
         # ElevenLabs produces at style 0.3 differ from each other in where they
         # put the stress, which is what made some evenings sound wrong.

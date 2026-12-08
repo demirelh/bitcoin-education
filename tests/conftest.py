@@ -106,6 +106,18 @@ def _no_real_vision_check(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_real_intro_sequence(monkeypatch):
+    """The tagesschau_tr profile names a 16-second title clip under data/assets/.
+
+    On the Pi that file exists, so every render test on the profile would encode
+    it with a real ffmpeg; on CI it does not. Both see the drawn card here; a
+    test of the title sequence patches the seam itself.
+    """
+    monkeypatch.setattr("btcedu.core.renderer._intro_sequence_source", lambda _cfg: None)
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _isolate_profile_registry():
     """Keep the profile registry singleton from leaking between tests.
 

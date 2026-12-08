@@ -57,6 +57,93 @@ def _levelled_sting(raw: bytes | None, destination: Path, label: str) -> Path | 
     return destination
 
 
+def _file_sha256(path: str) -> str | None:
+    if not path or not Path(path).is_file():
+        return None
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _intro_sequence_fingerprint(render_cfg: dict) -> dict | None:
+    """Hash entry for a pre-rendered title sequence; ``None`` when none is configured.
+
+    Absent rather than empty for every other profile, so their render hashes
+    stay exactly as they were.
+    """
+    video = str(render_cfg.get("intro_video") or "")
+    if not video:
+        return None
+    music = str(render_cfg.get("intro_music") or "")
+    credits = str(render_cfg.get("intro_credits") or "")
+    return {
+        "video": video,
+        "video_sha256": _file_sha256(video),
+        "music": music,
+        "music_sha256": _file_sha256(music),
+        "credits": credits,
+        "credits_sha256": _file_sha256(credits),
+        "date_text": str(render_cfg.get("intro_date_text") or ""),
+        "date_at": float(render_cfg.get("intro_date_at") or 0.0),
+    }
+
+
+def _intro_sequence_source(render_cfg: dict) -> tuple[Path, Path, list[str]] | None:
+    """Clip, music and credit lines of the title sequence, or ``None`` for the drawn card.
+
+    All three or none: the montage uses CC BY pictures, so a sequence whose
+    credits cannot be given must not reach a published video.
+    """
+    video = str(render_cfg.get("intro_video") or "")
+    if not video:
+        return None
+    music = str(render_cfg.get("intro_music") or "")
+    credits = _intro_credit_lines(str(render_cfg.get("intro_credits") or ""))
+    if not Path(video).is_file():
+        problem = f"clip {video} is missing"
+    elif not music or not Path(music).is_file():
+        problem = f"music {music or '(not configured)'} is missing"
+    elif credits is None:
+        problem = "its picture credits are missing or incomplete"
+    else:
+        return Path(video), Path(music), credits
+    logger.warning("Intro sequence not used, %s; using the drawn intro card", problem)
+    return None
+
+
+def _intro_credit_lines(path: str) -> list[str] | None:
+    """Description credits for the montage pictures; ``None`` unless every entry is complete.
+
+    CC BY asks for the licence link and a note of changes; the pictures are
+    cropped and set into the 3D cube montage.
+    """
+    try:
+        entries = json.loads(Path(path).read_text(encoding="utf-8")) if path else None
+    except (OSError, ValueError) as exc:
+        logger.warning("Could not read the intro credits %s: %s", path, exc)
+        return None
+    if not isinstance(entries, list) or not entries:
+        return None
+    lines: list[str] = []
+    for entry in entries:
+        if not isinstance(entry, dict) or not all(
+            entry.get(field) for field in ("author", "title", "page", "license")
+        ):
+            return None
+        licence = str(entry["license"])
+        if licence.upper().startswith("CC BY") and not entry.get("license_url"):
+            return None
+        if entry.get("license_url"):
+            licence = f"{licence} ({entry['license_url']})"
+        lines.append(
+            f"Giriş: {entry['author']}, “{entry['title']}”, {entry['page']}, {licence}, "
+            "kırpılıp 3B giriş montajına yerleştirildi"
+        )
+    return lines
+
+
 def _write_render_progress(render_dir: Path, payload: dict) -> None:
     """Persist render progress to ``render/progress.json`` atomically.
 
@@ -297,6 +384,8 @@ def render_video(
     _eff_outro_text = str(_rc("outro_text", getattr(settings, "render_outro_text", "")))
     _eff_font = str(_rc("font", getattr(settings, "render_font", "")))
     _eff_music_bed = str(_rc("music_bed", getattr(settings, "render_music_bed", "")))
+    _eff_intro_date_text = str(_rc("intro_date_text", "") or "")
+    _eff_intro_date_at = float(_rc("intro_date_at", 0.0) or 0.0)
 
     # Resolve paths
     chapters_path = Path(settings.outputs_dir) / episode_id / "chapters.json"
@@ -420,6 +509,9 @@ def render_video(
         }
     except (AttributeError, TypeError):
         pass  # settings may lack these attrs (backward compat / mocks)
+    _intro_sequence = _intro_sequence_fingerprint(_render_cfg)
+    if _intro_sequence is not None:
+        _enh_hash_data["intro_sequence"] = _intro_sequence
     _scene_hash_inputs = _scene_hash_block(
         Path(settings.outputs_dir) / episode_id, settings, episode, image_manifest, tts_manifest
     )
@@ -485,8 +577,10 @@ def render_video(
             create_outro_segment,
             create_segment,
             create_topic_intro_segment,
+            create_video_intro_segment,
             create_video_segment,
             get_ffmpeg_version,
+            mix_intro_music,
             probe_media,
         )
 
@@ -543,6 +637,24 @@ def render_video(
         _outro_audio_snapshot = _levelled_sting(
             _outro_audio_bytes, render_dir / "inputs" / "outro.mp3", "outro"
         )
+        # Copied into inputs/ like the stings: data/assets/ paths are not part of
+        # the measured set, and the render guard admits the render's own files.
+        _intro_video_snapshot: Path | None = None
+        _intro_music_snapshot: Path | None = None
+        _intro_seconds = 0.0
+        _intro_credits: list[str] = []
+        # A pre-rendered title sequence replaces the drawn intro card when configured.
+        _intro_source = _intro_sequence_source(_render_cfg) if _eff_intro_enabled else None
+        if _intro_source is not None:
+            _intro_video_src, _intro_music_src, _intro_credits = _intro_source
+            _intro_video_snapshot = render_dir / "inputs" / "intro_sequence.mp4"
+            _intro_video_snapshot.parent.mkdir(parents=True, exist_ok=True)
+            _intro_video_snapshot.write_bytes(_intro_video_src.read_bytes())
+            _intro_music_snapshot = _levelled_sting(
+                _intro_music_src.read_bytes(),
+                render_dir / "inputs" / "intro_music.mp3",
+                "intro music",
+            )
 
         # Render each chapter segment
         segment_entries: list[RenderSegmentEntry] = []
@@ -1130,36 +1242,54 @@ def render_video(
             _ep_date = ""
             if hasattr(episode, "published_at") and episode.published_at:
                 _ep_date = episode.published_at.strftime("%d.%m.%Y")
-            _ep_title = _eff_intro_episode_title or getattr(episode, "title", "") or episode_id
-            create_intro_segment(
-                output_path=str(intro_path),
-                show_name=_eff_intro_show_name or settings.render_intro_show_name,
-                episode_title=_ep_title,
-                episode_date=_ep_date,
-                slogan=_eff_intro_slogan,
-                audio_path=str(_intro_audio_snapshot) if _intro_audio_snapshot else None,
-                duration=_eff_intro_duration,
-                resolution=settings.render_resolution,
-                fps=settings.render_fps,
-                bg_color=settings.render_intro_bg_color,
-                accent_color=_accent_color,
-                font=_eff_font or settings.render_font,
-                crf=settings.render_crf,
-                preset=settings.render_preset,
-                timeout_seconds=settings.render_timeout_segment,
-                dry_run=settings.dry_run,
-            )
+            if _intro_video_snapshot is not None:
+                _intro_seconds = create_video_intro_segment(
+                    output_path=str(intro_path),
+                    video_path=str(_intro_video_snapshot),
+                    date_text=(
+                        _eff_intro_date_text.replace("{date}", _ep_date) if _ep_date else ""
+                    ),
+                    date_at=_eff_intro_date_at,
+                    font=_eff_font or settings.render_font,
+                    resolution=settings.render_resolution,
+                    fps=settings.render_fps,
+                    crf=settings.render_crf,
+                    preset=settings.render_preset,
+                    timeout_seconds=settings.render_timeout_segment,
+                    dry_run=settings.dry_run,
+                ).duration_seconds
+            else:
+                _ep_title = _eff_intro_episode_title or getattr(episode, "title", "") or episode_id
+                create_intro_segment(
+                    output_path=str(intro_path),
+                    show_name=_eff_intro_show_name or settings.render_intro_show_name,
+                    episode_title=_ep_title,
+                    episode_date=_ep_date,
+                    slogan=_eff_intro_slogan,
+                    audio_path=str(_intro_audio_snapshot) if _intro_audio_snapshot else None,
+                    duration=_eff_intro_duration,
+                    resolution=settings.render_resolution,
+                    fps=settings.render_fps,
+                    bg_color=settings.render_intro_bg_color,
+                    accent_color=_accent_color,
+                    font=_eff_font or settings.render_font,
+                    crf=settings.render_crf,
+                    preset=settings.render_preset,
+                    timeout_seconds=settings.render_timeout_segment,
+                    dry_run=settings.dry_run,
+                )
+                _intro_seconds = _eff_intro_duration
             segment_abs_paths.insert(0, str(intro_path.absolute()))
             timeline_parts.insert(
                 0,
                 {
                     "kind": "intro",
                     "chapter_id": "",
-                    "duration_seconds": _eff_intro_duration,
+                    "duration_seconds": _intro_seconds,
                 },
             )
-            total_duration += _eff_intro_duration
-            logger.info("Intro segment created (%.1fs)", _eff_intro_duration)
+            total_duration += _intro_seconds
+            logger.info("Intro segment created (%.1fs)", _intro_seconds)
 
         # Append outro if enabled
         if getattr(settings, "render_outro_enabled", False) is True:
@@ -1212,6 +1342,26 @@ def render_video(
         )
 
         total_size += concat_result.size_bytes
+
+        if _intro_video_snapshot is not None and _intro_music_snapshot is not None:
+            mixed_path = render_dir / "draft.music.mp4"
+            try:
+                mix_intro_music(
+                    video_path=str(draft_path),
+                    music_path=str(_intro_music_snapshot),
+                    output_path=str(mixed_path),
+                    intro_seconds=_intro_seconds,
+                    audio_bitrate=settings.render_audio_bitrate,
+                    timeout_seconds=settings.render_timeout_concat,
+                    dry_run=settings.dry_run,
+                )
+            except Exception:
+                mixed_path.unlink(missing_ok=True)
+                raise
+            if not settings.dry_run:
+                mixed_path.replace(draft_path)
+                total_size += draft_path.stat().st_size - concat_result.size_bytes
+            logger.info("Title music laid over the opening (%.1fs sequence)", _intro_seconds)
 
         # Draft is freshly rendered: clear any .stale marker from cascade invalidation
         stale_marker = draft_path.with_suffix(".mp4.stale")
@@ -1267,6 +1417,8 @@ def render_video(
             from btcedu.core.scene_renderer import scene_manifest_block
 
             manifest_data.update(scene_manifest_block(scene_ctx, scene_entries))
+        if _intro_video_snapshot is not None:
+            manifest_data["intro_credits"] = _intro_credits
         if _input_block:
             # The byte identity of every local file this video was made of.
             # Written into the manifest so the review, the approval and the
@@ -1715,6 +1867,9 @@ def _current_render_content_hash(session, episode_id: str, settings: Settings) -
         }
     except (AttributeError, TypeError):
         _enh_hash_data = {}
+    _intro_sequence = _intro_sequence_fingerprint(_render_cfg)
+    if _intro_sequence is not None:
+        _enh_hash_data["intro_sequence"] = _intro_sequence
 
     return _compute_render_content_hash(
         chapters_doc,

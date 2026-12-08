@@ -69,7 +69,14 @@ _WORKDIR_MAX_AGE_SECONDS = 6 * 3600
 
 # Episode sub-paths the runner must not receive: they are render *outputs*.
 # Shipping them would waste ~850 MB of upload for no benefit.
-_JOB_EXCLUDED = ("render/segments", "render/draft.mp4", "render/draft_subtitled.mp4")
+_JOB_EXCLUDED = (
+    "render/segments",
+    "render/draft.mp4",
+    "render/draft_subtitled.mp4",
+    # Rebuilt by the runner from the shipped profile assets.
+    "render/draft.music.mp4",
+    "render/inputs/intro_sequence.mp4",
+)
 
 # Names that must never leave this machine, wherever they turn up. The episode
 # directory is not supposed to contain any of them, which is exactly why the
@@ -263,7 +270,15 @@ def _job_filter(episode_dir: Path):
     return _keep
 
 
-_PROFILE_ASSET_KEYS = ("intro_audio", "topic_intro_audio", "outro_audio", "music_bed")
+_PROFILE_ASSET_KEYS = (
+    "intro_audio",
+    "topic_intro_audio",
+    "outro_audio",
+    "music_bed",
+    "intro_video",
+    "intro_music",
+    "intro_credits",
+)
 
 
 def _profile_render_config(settings: Settings, episode) -> dict:

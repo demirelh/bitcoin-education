@@ -789,6 +789,178 @@ def create_intro_segment(
     )
 
 
+def create_video_intro_segment(
+    output_path: str,
+    video_path: str,
+    date_text: str = "",
+    date_at: float = 0.0,
+    font: str = "NotoSans-Bold",
+    resolution: str = "1920x1080",
+    fps: int = 25,
+    crf: int = 23,
+    preset: str = "medium",
+    timeout_seconds: int = 120,
+    dry_run: bool = False,
+) -> SegmentResult:
+    """A pre-rendered title sequence with the episode date faded in at ``date_at``.
+
+    The segment carries a silent track: the title music runs on under the
+    opening words, across the segment boundary, so ``mix_intro_music`` lays it
+    over the finished programme instead.
+    """
+    duration = probe_media(video_path).duration_seconds
+    width, height = (int(v) for v in resolution.split("x"))
+    scale = height / 1080
+    filters = [
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease",
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
+        f"fps={fps}",
+    ]
+    if date_text:
+        font_path = find_font_path(font)
+        fade_end = round(date_at + 0.5, 3)
+        filters.append(
+            f"drawtext=fontfile={font_path}:text='{_escape_drawtext(date_text)}'"
+            f":fontsize={round(30 * scale)}:fontcolor=0x7fb2e0"
+            f":x=(w-text_w)/2:y={round(910 * scale)}"
+            f":alpha='if(lt(t,{date_at}),0,if(lt(t,{fade_end}),(t-{date_at})/0.5,1))'"
+        )
+    filters.append("format=yuv420p")
+
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        video_path,
+        "-f",
+        "lavfi",
+        "-i",
+        "anullsrc=r=44100:cl=stereo",
+        "-filter_complex",
+        f"[0:v]{','.join(filters)}[v]",
+        "-map",
+        "[v]",
+        "-map",
+        "1:a",
+        "-c:v",
+        "libx264",
+        "-preset",
+        preset,
+        "-crf",
+        str(crf),
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        "-ac",
+        "2",
+        "-ar",
+        "44100",
+        "-t",
+        f"{duration:.3f}",
+        output_path,
+    ]
+
+    if dry_run:
+        logger.info("Dry-run: would create video intro segment")
+        Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+        Path(output_path).touch()
+        return SegmentResult(
+            segment_path=output_path,
+            duration_seconds=duration,
+            size_bytes=0,
+            ffmpeg_command=cmd,
+            returncode=0,
+            stderr="[dry-run]",
+        )
+
+    returncode, stderr = _run_ffmpeg(cmd, timeout_seconds)
+    if returncode != 0:
+        raise RuntimeError(f"Video intro segment failed (exit {returncode}): {stderr}")
+
+    return SegmentResult(
+        segment_path=output_path,
+        duration_seconds=duration,
+        size_bytes=Path(output_path).stat().st_size if Path(output_path).exists() else 0,
+        ffmpeg_command=cmd,
+        returncode=returncode,
+        stderr=stderr,
+    )
+
+
+def mix_intro_music(
+    video_path: str,
+    music_path: str,
+    output_path: str,
+    intro_seconds: float,
+    duck_gain: float = 0.18,
+    tail_seconds: float = 7.0,
+    fade_seconds: float = 5.0,
+    audio_bitrate: str = "192k",
+    timeout_seconds: int = 600,
+    dry_run: bool = False,
+) -> list[str]:
+    """Lay the title music over the programme so it runs on under the opening.
+
+    Full level for the title sequence, ducked under the first words, faded out
+    ``tail_seconds`` after the sequence ends. The programme's own sound sets
+    the length (``duration=first``) and the picture is copied unchanged.
+    """
+    duck_start = round(max(intro_seconds - 0.4, 0.0), 3)
+    duck_end = round(intro_seconds + 0.8, 3)
+    fade_start = round(intro_seconds + tail_seconds, 3)
+    music_end = round(fade_start + fade_seconds, 3)
+    envelope = (
+        f"if(lt(t,{duck_start}),1,if(lt(t,{duck_end}),"
+        f"1-{round(1 - duck_gain, 4)}*(t-{duck_start})/{round(duck_end - duck_start, 3)},"
+        f"{duck_gain}))"
+    )
+    filter_complex = (
+        f"[1:a]aresample=44100,aformat=channel_layouts=stereo,"
+        f"volume='{envelope}':eval=frame,"
+        f"afade=t=out:st={fade_start}:d={fade_seconds},atrim=0:{music_end}[music];"
+        f"[0:a][music]amix=inputs=2:duration=first:normalize=0[a]"
+    )
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        video_path,
+        "-i",
+        music_path,
+        "-filter_complex",
+        filter_complex,
+        "-map",
+        "0:v",
+        "-map",
+        "[a]",
+        "-c:v",
+        "copy",
+        "-c:a",
+        "aac",
+        "-b:a",
+        audio_bitrate,
+        "-ac",
+        "2",
+        "-ar",
+        "44100",
+        "-movflags",
+        "+faststart",
+        output_path,
+    ]
+
+    if dry_run:
+        logger.info("Dry-run: would mix the title music into %s", video_path)
+        return cmd
+
+    returncode, stderr = _run_ffmpeg(cmd, timeout_seconds)
+    if returncode != 0:
+        raise RuntimeError(f"Title music mix failed (exit {returncode}): {stderr}")
+    return cmd
+
+
 def create_topic_intro_segment(
     output_path: str,
     topic_title: str,

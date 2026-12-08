@@ -944,12 +944,21 @@ def save_metadata_edits(
 
 def _image_credits(settings: Settings, episode_id: str) -> list[str]:
     """Credit lines the licences of library photographs require (CC BY / BY-SA)."""
+    credits: list[str] = []
+    # Recorded by the render, so only a video that contains the title sequence credits it.
+    render_manifest = Path(settings.outputs_dir) / episode_id / "render" / "render_manifest.json"
+    try:
+        intro_credits = json.loads(render_manifest.read_text(encoding="utf-8")).get("intro_credits")
+    except (OSError, ValueError, AttributeError):
+        intro_credits = None
+    for line in intro_credits if isinstance(intro_credits, list) else []:
+        if isinstance(line, str) and line and f"- {line}" not in credits:
+            credits.append(f"- {line}")
     manifest_path = Path(settings.outputs_dir) / episode_id / "images" / "manifest.json"
     try:
         images = json.loads(manifest_path.read_text(encoding="utf-8")).get("images", [])
     except (OSError, ValueError):
-        return []
-    credits: list[str] = []
+        return credits
     for image in images:
         attribution = (image.get("metadata") or {}).get("attribution")
         if image.get("generation_method") == "commons" and attribution:

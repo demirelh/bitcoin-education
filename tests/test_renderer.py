@@ -1,6 +1,7 @@
 """Tests for Sprint 9: Renderer implementation."""
 
 import json
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -20,6 +21,7 @@ from btcedu.core.renderer import (
     render_video,
     title_card_texts,
 )
+from btcedu.core.renderer import _intro_sequence_source as _real_intro_sequence_source
 from btcedu.db import Base
 from btcedu.models import (  # noqa: F401 - register tables render_video reads
     avatar_audio_asset,
@@ -1404,3 +1406,122 @@ def test_manifest_records_the_concat_timeline(db_session, settings, tmp_path):
     # The opening chapter is pushed back by the intro, never left at zero.
     first_chapter = next(e for e in timeline if e["kind"] == "chapter")
     assert first_chapter["start_seconds"] > 0
+
+
+def test_title_sequence_opens_the_video_and_its_music_runs_on(
+    db_session, settings, tmp_path, monkeypatch
+):
+    """The profile's 3D title sequence replaces the drawn card.
+
+    It is dated per episode, its music is mixed over the joined programme (so it
+    can run on under the opening words) and its picture credits are recorded
+    for the description.
+    """
+    settings.outputs_dir = str(tmp_path / "outputs")
+    settings.profiles_dir = str(Path(settings.profiles_dir).resolve())
+    # The profile's own relative asset paths, laid out under a scratch cwd.
+    monkeypatch.chdir(tmp_path)
+    assets = Path("data/assets/tagesschau_tr/intro3d")
+    (assets / "music").mkdir(parents=True)
+    (assets / "intro_sequence.mp4").write_bytes(b"clip")
+    (assets / "music" / "v2_A_orchestral.mp3").write_bytes(b"music")
+    (assets / "intro_sequence.credits.json").write_text(
+        json.dumps(
+            [
+                {
+                    "scene": "02_brandt",
+                    "title": "Brandt.jpg",
+                    "author": "Anefo",
+                    "license": "CC0",
+                    "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+                    "page": "https://commons.wikimedia.org/wiki/File:Brandt.jpg",
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("btcedu.core.renderer._intro_sequence_source", _real_intro_sequence_source)
+    monkeypatch.setattr("btcedu.core.loudness.normalize_loudness", lambda *a, **kw: None)
+
+    episode = Episode(
+        episode_id="ep001",
+        title="Test",
+        url="https://example.com",
+        status=EpisodeStatus.TTS_DONE,
+        content_profile="tagesschau_tr",
+        pipeline_version=2,
+        published_at=datetime(2026, 12, 8, 20, 0),
+    )
+    db_session.add(episode)
+    db_session.commit()
+    _create_test_chapters_json("ep001", Path(settings.outputs_dir))
+    _create_test_image_manifest("ep001", Path(settings.outputs_dir))
+    _create_test_tts_manifest("ep001", Path(settings.outputs_dir))
+
+    sequence_calls: list[dict] = []
+    mix_calls: list[dict] = []
+
+    def fake_sequence(output_path, **kw):
+        sequence_calls.append(kw)
+        return _mock_segment_result(output_path, duration=15.96)
+
+    def fake_mix(video_path, music_path, output_path, **kw):
+        mix_calls.append({"video_path": video_path, "music_path": music_path, **kw})
+        Path(output_path).write_bytes(b"mixed")
+        return []
+
+    with (
+        patch(
+            "btcedu.services.ffmpeg_service.create_segment",
+            side_effect=lambda image_path, audio_path, output_path, duration, **kw: (
+                _mock_segment_result(output_path, duration=duration)
+            ),
+        ),
+        patch(
+            "btcedu.services.ffmpeg_service.concatenate_segments",
+            side_effect=lambda segment_paths, output_path, **kw: _mock_concat_result(
+                output_path, segment_count=len(segment_paths)
+            ),
+        ),
+        patch(
+            "btcedu.services.ffmpeg_service.get_ffmpeg_version",
+            return_value="ffmpeg version 6.0-mock",
+        ),
+        patch(
+            "btcedu.services.ffmpeg_service.create_topic_intro_segment",
+            side_effect=lambda output_path, **kw: _mock_segment_result(output_path, duration=2.4),
+        ),
+        patch("btcedu.services.ffmpeg_service.create_intro_segment") as card,
+        patch("btcedu.services.ffmpeg_service.create_outro_segment"),
+        patch(
+            "btcedu.services.ffmpeg_service.create_video_intro_segment",
+            side_effect=fake_sequence,
+        ),
+        patch("btcedu.services.ffmpeg_service.mix_intro_music", side_effect=fake_mix),
+    ):
+        render_video(db_session, "ep001", settings)
+
+    render_dir = Path(settings.outputs_dir) / "ep001" / "render"
+    card.assert_not_called()
+    assert len(sequence_calls) == 1
+    assert sequence_calls[0]["video_path"] == str(render_dir / "inputs" / "intro_sequence.mp4")
+    assert sequence_calls[0]["date_text"] == "GÜNÜN HABERLERİ · 08.12.2026"
+    assert sequence_calls[0]["date_at"] == pytest.approx(14.16)
+
+    assert len(mix_calls) == 1
+    assert mix_calls[0]["video_path"] == str(render_dir / "draft.mp4")
+    assert mix_calls[0]["music_path"] == str(render_dir / "inputs" / "intro_music.mp3")
+    assert mix_calls[0]["intro_seconds"] == pytest.approx(15.96)
+    assert (render_dir / "draft.mp4").read_bytes() == b"mixed"
+
+    manifest = json.loads((render_dir / "render_manifest.json").read_text())
+    assert manifest["timeline"][0]["kind"] == "intro"
+    assert manifest["timeline"][0]["duration_seconds"] == pytest.approx(15.96)
+    assert manifest["timeline"][1]["start_seconds"] == pytest.approx(15.96)
+    assert manifest["intro_credits"] == [
+        "Giriş: Anefo, “Brandt.jpg”, https://commons.wikimedia.org/wiki/File:Brandt.jpg, "
+        "CC0 (https://creativecommons.org/publicdomain/zero/1.0/), "
+        "kırpılıp 3B giriş montajına yerleştirildi"
+    ]
+    # The publish-time re-check must arrive at the hash the render recorded.
+    assert render_is_current(db_session, "ep001", settings) == (True, "render is current")

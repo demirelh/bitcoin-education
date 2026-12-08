@@ -241,7 +241,7 @@ mehrere Kameras (lebendiger).
   - [x] Stimme – *06.12. sprach noch Nazlı Yeni; İrem mit Studioklang gilt seit `5cf6688`,
     erste Folge 07.12. Nach dieser Folge zurück auf Nazlı Yeni (`0a3ffc9`, Betreiber 08.12.:
     „die vorherige Stimme gefällt besser“; in beiden ElevenLabs-Konten vorhanden)*
-  - [ ] Intro billig, Musik zu kurz – *3D-Intro (Kamerafahrt über die Deutschlandkarte,
+  - [x] Intro billig, Musik zu kurz – *3D-Intro (Kamerafahrt über die Deutschlandkarte,
     dann Logo, Datum per Folge) als Clip gerendert; 6 Titelmusik-Varianten (Eleven Music,
     Creator-Tarif: kommerziell ohne Namensnennung) mit Nachlauf unter der Begrüßung als
     Vorschau in `data/assets/tagesschau_tr/intro3d/preview/`. Betreiber wählt `v2_A_orchestral`
@@ -256,9 +256,13 @@ mehrere Kameras (lebendiger).
     Folge: `intro3d/preview/erste_minute_07-12.mp4`.
     Nur gemeinfrei/CC0/CC BY (kein CC BY-SA, sonst müsste das Intro samt Musik unter BY-SA
     stehen); Quellen und Urheber in `intro3d/montage/credits.json` → in die
-    Videobeschreibung.* ~~Variante wählen~~;
-    **Agent:** danach Einbau hinter Profilschalter (Intro-Clip + Datum, Musik läuft
-    abgesenkt unter dem Eröffnungskapitel weiter und blendet aus), Karte oben nicht anschneiden
+    Videobeschreibung.* ~~Variante wählen~~; Betreiber gibt am 08.12. frei, eingebaut in
+    `fb81c17`: Profil `render.intro_video` (stumme Sequenz `intro3d/intro_sequence.mp4`,
+    15,96 s) mit Datum je Folge, Titelmusik nach dem Zusammenfügen gemischt (voll im Intro,
+    unter den ersten Worten ≈ −15 dB, dann ausgeblendet; −15 LUFS wie die Stings),
+    Nachweise mit Lizenz-Link und Bearbeitungsvermerk aus `intro_sequence.credits.json` in
+    Manifest und Beschreibung. Fehlen Clip, Musik oder vollständige Nachweise → alte Karte.
+    Erste Folge mit Sequenz: 09.12. – danach ansehen.
   - [ ] Avatar wirkt unecht – *`7ac628c` stellte die Moderatorin hinter das Pult; am 08.12.
     zurückgenommen (`fa836ad`, Betreiber: „hinter dem Pult wirkt sie seltsam, vorher war es
     schöner“), sie steht wieder davor.* **Agent:** Vergleichsclip HeyGen Avatar IV vs. III mit gleicher Stimme
@@ -417,10 +421,10 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    Videokapitel und eigenes Vorschaubild (Kanal seit 07.12. bestätigt), und das Log
    `data/logs/heygen-credits.log` nach dem ersten Cron-Lauf (08.12. 12:30).
 2. **Du:** Testmail an `info@almanya24.de` schicken (muss in Gmail ankommen, notfalls im Spam).
-3. **Du:** Intro freigeben (Musik `v2_A_orchestral` gewählt; Vorschau
-   `data/assets/tagesschau_tr/intro3d/preview/erste_minute_07-12.mp4`); dann **Agent:**
-   3D-Intro + Montage + Musiknachlauf hinter Profilschalter einbauen, Bildnachweise in die
-   Videobeschreibung; Avatar-IV-Vergleichsclip (vormittags).
+3. **Agent:** Folge 09.12. nach dem Render ansehen – erste mit 3D-Intro (Datum, Musiknachlauf,
+   Bildnachweise in der YouTube-Beschreibung); Avatar-IV-Vergleichsclip (vormittags).
+   Vorbestehend rot (auch auf `a210204`): `tests/test_video_enhancements.py`
+   `test_all_enhancements_together` und `test_the_news_profile_shows_still_pictures`.
 4. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
    vs. LED-Wand) und Empfehlung.
 5. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
@@ -439,6 +443,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-09 | 3D-Intro freigegeben und eingebaut (`fb81c17`, QA freigegeben): Würfelmontage + Logo mit Datum je Folge, Titelmusik läuft unter der Eröffnung weiter, Bildnachweise in der Beschreibung; Scratch-Render geprüft (Ton durchgehend, Intro −15,2 / Kapitel −15,5 LUFS). Minuten-Vorschau korrigiert (zweite Hälfte war stumm: Mix endete mit der 30-s-Musik) |
 | 2026-12-08 | Folge 08.12. scheiterte bei anchorgen zweimal an einem HeyGen-Zeitlimit vor der Bestellung; manueller `btcedu retry` 23:10: 9 Clips (0,59 USD), Avatar- und Videoprüfung automatisch ohne Befund, Render auf GitHub, 23:42 über YouTube Studio hochgeladen (nicht gelistet). Drittes Intro-Bild durch Kohl/Reagan am Brandenburger Tor 1987 (gemeinfrei) ersetzt, Vorschauen neu |
 | 2026-12-08 | Betreiber nach der Folge 07.12.: Moderatorin wieder vor dem Pult (`fa836ad`, Revert von `7ac628c`) und wieder Nazlı Yeni statt İrem (`0a3ffc9`, Revert von `5cf6688`); gilt ab der Folge 08.12. Intro-Montage auf den Takt der Musik gelegt (Vorschau `preview_takt.mp4`, Einbau nach Freigabe) |
 | 2026-12-07 | Betreiber-Kritik an 06.12. bearbeitet: Aufzählung synchron (`6731810`, Ursache Studio-Vorlauf), Pult-Korrektur (`7ac628c`), İrem-Stimme ab 07.12. (`5cf6688`); 3D-Intro-Clip und 6 Titelmusik-Varianten (Eleven Music, ≈ 0,5 USD) als Vorschau, Einbau nach Betreiberwahl |

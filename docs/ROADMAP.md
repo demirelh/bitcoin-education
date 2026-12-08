@@ -250,6 +250,10 @@ mehrere Kameras (lebendiger).
     Einzelakzenten statt auf dem Takt). Jetzt `preview_takt.mp4`: die Musik hat alle 2 s eine
     Takt-Eins (1,46/3,46/…/13,46 s, gemessen); 8×5 Würfel kippen genau dort von Mauerfall 1989
     → Brandt → Kohl → Merkel → Scholz → Merz in die 3D-Karte, Logo auf 13,46 s, Intro ≈ 16 s.
+    Drittes Bild am 08.12. auf Betreiberwunsch ersetzt: statt Kohl-Porträt mit Rand jetzt Kohl
+    und Reagan am Brandenburger Tor (12.06.1987, gemeinfrei, White House Photographic Office);
+    vorige Fassung in `intro3d/replaced/kohl1996/`. Vorschau der ersten Minute einer echten
+    Folge: `intro3d/preview/erste_minute_07-12.mp4`.
     Nur gemeinfrei/CC0/CC BY (kein CC BY-SA, sonst müsste das Intro samt Musik unter BY-SA
     stehen); Quellen und Urheber in `intro3d/montage/credits.json` → in die
     Videobeschreibung.* ~~Variante wählen~~;
@@ -259,6 +263,10 @@ mehrere Kameras (lebendiger).
     zurückgenommen (`fa836ad`, Betreiber: „hinter dem Pult wirkt sie seltsam, vorher war es
     schöner“), sie steht wieder davor.* **Agent:** Vergleichsclip HeyGen Avatar IV vs. III mit gleicher Stimme
     (wenige Credits), danach Empfehlung; langfristig eigenes Markengesicht (Option B)
+- [ ] **Agent:** anchorgen nach vorübergehendem HeyGen-Fehler automatisch wiederholen – am
+  08.12. scheiterte die Bestellung zweimal an `open template failed before ordering
+  (TimeoutError)` (keine Credits verbraucht); die Folge blieb FAILED, bis `btcedu retry` sie
+  23:10 durchbrachte, online erst 23:42. Begrenzter Neuversuch nur für Fehler vor der Bestellung
 - [ ] **Agent:** Wetter in Avatar-Folgen verbessern – heute liest die Moderatorin das Wetter
   ≈ 65 s lang im Studio (`studio_weather_handover`); prüfen, ob die bestehende Wetterkarte
   (Vollbild nach kurzer Übergabe wie bei der tagesschau, oder auf der LED-Wand neben ihr)
@@ -409,8 +417,10 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    Videokapitel und eigenes Vorschaubild (Kanal seit 07.12. bestätigt), und das Log
    `data/logs/heygen-credits.log` nach dem ersten Cron-Lauf (08.12. 12:30).
 2. **Du:** Testmail an `info@almanya24.de` schicken (muss in Gmail ankommen, notfalls im Spam).
-3. **Du:** Titelmusik wählen (Vorschauen `data/assets/tagesschau_tr/intro3d/preview/`); dann
-   **Agent:** 3D-Intro + Musiknachlauf einbauen; Avatar-IV-Vergleichsclip (vormittags).
+3. **Du:** Intro freigeben (Musik `v2_A_orchestral` gewählt; Vorschau
+   `data/assets/tagesschau_tr/intro3d/preview/erste_minute_07-12.mp4`); dann **Agent:**
+   3D-Intro + Montage + Musiknachlauf hinter Profilschalter einbauen, Bildnachweise in die
+   Videobeschreibung; Avatar-IV-Vergleichsclip (vormittags).
 4. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
    vs. LED-Wand) und Empfehlung.
 5. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
@@ -429,6 +439,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-08 | Folge 08.12. scheiterte bei anchorgen zweimal an einem HeyGen-Zeitlimit vor der Bestellung; manueller `btcedu retry` 23:10: 9 Clips (0,59 USD), Avatar- und Videoprüfung automatisch ohne Befund, Render auf GitHub, 23:42 über YouTube Studio hochgeladen (nicht gelistet). Drittes Intro-Bild durch Kohl/Reagan am Brandenburger Tor 1987 (gemeinfrei) ersetzt, Vorschauen neu |
 | 2026-12-08 | Betreiber nach der Folge 07.12.: Moderatorin wieder vor dem Pult (`fa836ad`, Revert von `7ac628c`) und wieder Nazlı Yeni statt İrem (`0a3ffc9`, Revert von `5cf6688`); gilt ab der Folge 08.12. Intro-Montage auf den Takt der Musik gelegt (Vorschau `preview_takt.mp4`, Einbau nach Freigabe) |
 | 2026-12-07 | Betreiber-Kritik an 06.12. bearbeitet: Aufzählung synchron (`6731810`, Ursache Studio-Vorlauf), Pult-Korrektur (`7ac628c`), İrem-Stimme ab 07.12. (`5cf6688`); 3D-Intro-Clip und 6 Titelmusik-Varianten (Eleven Music, ≈ 0,5 USD) als Vorschau, Einbau nach Betreiberwahl |
 | 2026-12-07 | Kontakt auf `info@almanya24.de` umgestellt (Betreiber-Entscheidung): Strato-Filter leitet an die bisherige Gmail-Adresse weiter (Kopie bleibt im Postfach); `.env`-Kontakte und statische Rechtstexte angepasst; Einspielen nach `/var/www` braucht sudo, die Künye der Nachrichtenseite folgt mit dem nächsten Tageslauf |

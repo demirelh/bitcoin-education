@@ -418,6 +418,9 @@ stage_config:
     # synthetic voice does not sound like a vocal booth (length unchanged).
     voice_room:
       enabled: true
+      # No synthetic room tone: its pink noise raised the pauses from about
+      # -77 to -60 dBFS, audible as hiss on headphones (operator, 2026-12-09).
+      room_tone: 0.0
     # Cross-dissolve (seconds) where the picture changes between the studio and
     # a full-frame report, and from one topic's last frame into the next topic
     # instead of fading up from black. Length-neutral; 0 = hard cuts.

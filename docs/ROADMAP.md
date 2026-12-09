@@ -428,12 +428,8 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    Folgepunkte Studio-Upload (QA): Grund im Indeterminate-Fehlertext mitgeben und je Runde
    loggen, Schrittwechsel per `wait_for` statt fester Pause (Veröffentlichung wird seit
    `d228482` per Teilen-Dialog bestätigt).
-4. **Du:** 1440p behalten? Test 09.12. (gleicher 2-min-Ausschnitt): bei 1080p-Wiedergabe kaum
-   Unterschied (H.264 865 → 801 kbit/s, AV1 386 kbit/s → VP9 489 kbit/s); neu ist nur die
-   1440p-Stufe mit 1894 kbit/s für große Bildschirme. Kosten: ~8–10 min GitHub-Render, doppelte
-   Datei. Zurück: Profilzeile `output_resolution` entfernen. QA-Folgepunkt: Stale-Marker erst
-   nach der Skalierung entfernen.
-   **Du:** Testvideos auf dem Kanal löschen (alle „TEST … bitte ignorieren“, 7 Stück).
+4. **Du:** Die Folge 05.12. steht zweimal auf dem Kanal (`UcsyGysRYbs`, `f5WcYBL6rko`,
+   beide nicht gelistet) – eine davon löschen?
    Vorbestehend rot (auch auf `a210204`): `tests/test_video_enhancements.py`
    `test_all_enhancements_together` und `test_the_news_profile_shows_still_pictures`.
 5. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
@@ -454,6 +450,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-09 | Betreiber: bei 1080p bleiben (`05df025`, Schalter `render.output_resolution` bleibt im Code, in keinem Profil gesetzt); die 7 Testvideos auf dem Kanal gelöscht |
 | 2026-12-09 | Test-Uploads: 9e6a629 reichte nicht – Studio zeigt beim Speichern während der YouTube-Vorabprüfung eine Warnung, deren Wegklicken einen privaten Entwurf hinterließ (eigentliche Ursache 03./07./08.12.). Fix `d228482`: „OK“, warten, erneut speichern bis „Video ist veröffentlicht“; per echtem Upload belegt. 1440p-Vergleich: 1080p-Wiedergabe kaum besser, nur zusätzliche 1440p-Stufe |
 | 2026-12-09 | Upload in 1440p (`b9ae04c`, QA freigegeben): Kapitel bleiben 1080p, nur das fertige Programm wird nach Musik-Mix und 1080p-Untertitelkopie mit Lanczos auf 2560×1440 skaliert; Scratch-Render geprüft (6,3 Mbit/s, Ton durchgehend). Erste Folge: 09.12. |
 | 2026-12-09 | Betreiber: Rauschen beim Sprecher (08.12.) und Bild zu pixelig. Rauschen = künstlicher Raumton der voice_room-Kette (Pausen −77 → −60 dBFS), im Profil abgeschaltet (`0292eae`). Nebenbefund: 03., 07. und 08.12. lagen im Studio als private Entwürfe ohne Sichtbarkeit, obwohl als veröffentlicht verbucht; Entwürfe als „nicht gelistet“ abgeschlossen, Uploader prüft die Auswahl jetzt (`9e6a629`). Bild: YouTube-Bitrate ist der Engpass, 1440p-Upload zur Entscheidung |

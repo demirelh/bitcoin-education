@@ -14,6 +14,7 @@ from btcedu.core.renderer import (
     _intro_credit_lines,
     _intro_sequence_fingerprint,
     _intro_sequence_source,
+    _output_resolution,
 )
 from btcedu.services.ffmpeg_service import (
     MediaInfo,
@@ -220,3 +221,24 @@ def test_description_has_no_sequence_credits_without_the_sequence(tmp_path):
     (render_dir / "render_manifest.json").write_text(json.dumps({"timeline": []}))
 
     assert _image_credits(settings, "ep") == []
+
+
+def test_programme_is_scaled_with_lanczos_and_keeps_its_sound():
+    from btcedu.services.ffmpeg_service import upscale_video
+
+    cmd = upscale_video("render/draft.mp4", "render/draft.scaled.mp4", "2560x1440", dry_run=True)
+
+    assert cmd[cmd.index("-vf") + 1] == "scale=2560:1440:flags=lanczos,format=yuv420p"
+    assert cmd[cmd.index("-c:a") + 1] == "copy"
+
+
+def test_output_resolution_only_when_it_differs_from_the_render():
+    settings = Settings(render_resolution="1920x1080")
+    assert _output_resolution({}, settings) is None
+    assert _output_resolution({"output_resolution": "1920x1080"}, settings) is None
+    assert _output_resolution({"output_resolution": "2560x1440"}, settings) == "2560x1440"
+
+
+def test_runner_rebuilds_the_scaled_programme_itself(tmp_path):
+    keep = _job_filter(tmp_path)
+    assert keep(tarfile.TarInfo("episode/render/draft.scaled.mp4")) is None

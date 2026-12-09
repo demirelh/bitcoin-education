@@ -961,6 +961,49 @@ def mix_intro_music(
     return cmd
 
 
+def upscale_video(
+    input_path: str,
+    output_path: str,
+    resolution: str,
+    crf: int = 23,
+    preset: str = "medium",
+    timeout_seconds: int = 1800,
+    dry_run: bool = False,
+) -> list[str]:
+    """Scale the finished programme to ``resolution`` for upload; the sound is copied.
+
+    YouTube gives uploads of 1440p and above its better codecs and more bitrate,
+    also for the 1080p stream most viewers watch.
+    """
+    width, height = (int(v) for v in resolution.split("x"))
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        input_path,
+        "-vf",
+        f"scale={width}:{height}:flags=lanczos,format=yuv420p",
+        "-c:v",
+        "libx264",
+        "-preset",
+        preset,
+        "-crf",
+        str(crf),
+        "-c:a",
+        "copy",
+        "-movflags",
+        "+faststart",
+        output_path,
+    ]
+    if dry_run:
+        logger.info("Dry-run: would scale %s to %s", input_path, resolution)
+        return cmd
+    returncode, stderr = _run_ffmpeg(cmd, timeout_seconds)
+    if returncode != 0:
+        raise RuntimeError(f"Scaling to {resolution} failed (exit {returncode}): {stderr}")
+    return cmd
+
+
 def create_topic_intro_segment(
     output_path: str,
     topic_title: str,

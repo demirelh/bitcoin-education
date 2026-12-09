@@ -22,6 +22,7 @@ from btcedu.core.renderer import (
     title_card_texts,
 )
 from btcedu.core.renderer import _intro_sequence_source as _real_intro_sequence_source
+from btcedu.core.renderer import _output_resolution as _real_output_resolution
 from btcedu.db import Base
 from btcedu.models import (  # noqa: F401 - register tables render_video reads
     avatar_audio_asset,
@@ -1441,6 +1442,7 @@ def test_title_sequence_opens_the_video_and_its_music_runs_on(
         encoding="utf-8",
     )
     monkeypatch.setattr("btcedu.core.renderer._intro_sequence_source", _real_intro_sequence_source)
+    monkeypatch.setattr("btcedu.core.renderer._output_resolution", _real_output_resolution)
     monkeypatch.setattr("btcedu.core.loudness.normalize_loudness", lambda *a, **kw: None)
 
     episode = Episode(
@@ -1468,6 +1470,21 @@ def test_title_sequence_opens_the_video_and_its_music_runs_on(
     def fake_mix(video_path, music_path, output_path, **kw):
         mix_calls.append({"video_path": video_path, "music_path": music_path, **kw})
         Path(output_path).write_bytes(b"mixed")
+        return []
+
+    burn_inputs: list[bytes] = []
+
+    def fake_burn_in(video_path, ass_path, output_path, **kw):
+        burn_inputs.append(Path(video_path).read_bytes())
+        Path(output_path).write_bytes(b"burned")
+        return 6
+
+    scale_calls: list[tuple] = []
+
+    def fake_upscale(input_path, output_path, resolution, **kw):
+        # Scaled after the music, so the published file carries both.
+        scale_calls.append((Path(input_path).read_bytes(), resolution))
+        Path(output_path).write_bytes(b"mixed 1440p")
         return []
 
     with (
@@ -1498,6 +1515,8 @@ def test_title_sequence_opens_the_video_and_its_music_runs_on(
             side_effect=fake_sequence,
         ),
         patch("btcedu.services.ffmpeg_service.mix_intro_music", side_effect=fake_mix),
+        patch("btcedu.services.ffmpeg_service.upscale_video", side_effect=fake_upscale),
+        patch("btcedu.services.ffmpeg_service.burn_in_subtitles", side_effect=fake_burn_in),
     ):
         render_video(db_session, "ep001", settings)
 
@@ -1512,9 +1531,13 @@ def test_title_sequence_opens_the_video_and_its_music_runs_on(
     assert mix_calls[0]["video_path"] == str(render_dir / "draft.mp4")
     assert mix_calls[0]["music_path"] == str(render_dir / "inputs" / "intro_music.mp3")
     assert mix_calls[0]["intro_seconds"] == pytest.approx(15.96)
-    assert (render_dir / "draft.mp4").read_bytes() == b"mixed"
+    assert scale_calls == [(b"mixed", "2560x1440")]
+    # The burned-in copy is not uploaded, so it is made from the cheaper unscaled file.
+    assert burn_inputs == [b"mixed"]
+    assert (render_dir / "draft.mp4").read_bytes() == b"mixed 1440p"
 
     manifest = json.loads((render_dir / "render_manifest.json").read_text())
+    assert manifest["resolution"] == "2560x1440"
     assert manifest["timeline"][0]["kind"] == "intro"
     assert manifest["timeline"][0]["duration_seconds"] == pytest.approx(15.96)
     assert manifest["timeline"][1]["start_seconds"] == pytest.approx(15.96)

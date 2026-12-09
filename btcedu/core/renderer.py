@@ -90,6 +90,14 @@ def _intro_sequence_fingerprint(render_cfg: dict) -> dict | None:
     }
 
 
+def _output_resolution(render_cfg: dict, settings: Settings) -> str | None:
+    """Resolution of the published file when the profile asks for more than the render."""
+    value = str(render_cfg.get("output_resolution") or "").strip().lower()
+    if not value or value == str(settings.render_resolution).lower():
+        return None
+    return value
+
+
 def _intro_sequence_source(render_cfg: dict) -> tuple[Path, Path, list[str]] | None:
     """Clip, music and credit lines of the title sequence, or ``None`` for the drawn card.
 
@@ -512,6 +520,9 @@ def render_video(
     _intro_sequence = _intro_sequence_fingerprint(_render_cfg)
     if _intro_sequence is not None:
         _enh_hash_data["intro_sequence"] = _intro_sequence
+    _eff_output_resolution = _output_resolution(_render_cfg, settings)
+    if _eff_output_resolution is not None:
+        _enh_hash_data["output_resolution"] = _eff_output_resolution
     _scene_hash_inputs = _scene_hash_block(
         Path(settings.outputs_dir) / episode_id, settings, episode, image_manifest, tts_manifest
     )
@@ -582,6 +593,7 @@ def render_video(
             get_ffmpeg_version,
             mix_intro_music,
             probe_media,
+            upscale_video,
         )
 
         ffmpeg_version = get_ffmpeg_version()
@@ -1384,10 +1396,33 @@ def render_video(
             render_dir, draft_path, episode_cues, _subtitle_style, settings
         )
 
+        # Chapters stay at the render resolution; only the published file is scaled,
+        # after the burned-in copy (not uploaded) was made from the cheaper 1080p one.
+        if _eff_output_resolution is not None:
+            scaled_path = render_dir / "draft.scaled.mp4"
+            unscaled_size = draft_path.stat().st_size if draft_path.exists() else 0
+            try:
+                upscale_video(
+                    str(draft_path),
+                    str(scaled_path),
+                    _eff_output_resolution,
+                    crf=settings.render_crf,
+                    preset=settings.render_preset,
+                    timeout_seconds=settings.render_timeout_concat * 3,
+                    dry_run=settings.dry_run,
+                )
+            except Exception:
+                scaled_path.unlink(missing_ok=True)
+                raise
+            if not settings.dry_run:
+                scaled_path.replace(draft_path)
+                total_size += draft_path.stat().st_size - unscaled_size
+            logger.info("Programme scaled to %s for upload", _eff_output_resolution)
+
         manifest_data = {
             "episode_id": episode_id,
             "schema_version": "1.0",
-            "resolution": settings.render_resolution,
+            "resolution": _eff_output_resolution or settings.render_resolution,
             "fps": settings.render_fps,
             "generated_at": _utcnow().isoformat(),
             "total_duration_seconds": total_duration,
@@ -1870,6 +1905,9 @@ def _current_render_content_hash(session, episode_id: str, settings: Settings) -
     _intro_sequence = _intro_sequence_fingerprint(_render_cfg)
     if _intro_sequence is not None:
         _enh_hash_data["intro_sequence"] = _intro_sequence
+    _eff_output_resolution = _output_resolution(_render_cfg, settings)
+    if _eff_output_resolution is not None:
+        _enh_hash_data["output_resolution"] = _eff_output_resolution
 
     return _compute_render_content_hash(
         chapters_doc,

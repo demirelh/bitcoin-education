@@ -404,6 +404,9 @@ stage_config:
     intro_date_text: "GÜNÜN HABERLERİ · {date}"
     intro_date_at: 14.16
     intro_credits: "data/assets/tagesschau_tr/intro3d/intro_sequence.credits.json"
+    # Published file in 1440p (chapters are still rendered at 1080p): YouTube gives
+    # 1440p uploads more bitrate, also for 1080p playback (operator, 2026-12-09).
+    output_resolution: "2560x1440"
     topic_intro_enabled: true
     topic_intro_duration: 2.4
     topic_intro_label: "GÜNDEM"

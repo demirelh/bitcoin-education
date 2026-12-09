@@ -75,6 +75,7 @@ _JOB_EXCLUDED = (
     "render/draft_subtitled.mp4",
     # Rebuilt by the runner from the shipped profile assets.
     "render/draft.music.mp4",
+    "render/draft.scaled.mp4",
     "render/inputs/intro_sequence.mp4",
 )
 

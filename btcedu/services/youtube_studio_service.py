@@ -323,12 +323,21 @@ class YouTubeStudioService:
     @staticmethod
     def _publish(page, visibility: str) -> None:
         radio = page.locator(f'tp-yt-paper-radio-button[name="{visibility}"]')
-        for _ in range(3):
-            if radio.count():
+        # The radios exist (hidden) before the visibility step is reached.
+        for _ in range(4):
+            if radio.count() and radio.is_visible():
                 break
             page.locator("ytcp-uploads-dialog #next-button").click()
             page.wait_for_timeout(1_500)
-        radio.click()
+        # With nothing selected Studio saves a private draft and still shows its share
+        # dialog (03., 07. and 08.12.), so the choice is verified before saving.
+        for _ in range(3):
+            radio.click()
+            page.wait_for_timeout(500)
+            if radio.get_attribute("aria-checked") == "true":
+                break
+        else:
+            raise YouTubeUploadError(f"Studio did not select the {visibility} visibility")
         page.locator("ytcp-uploads-dialog #done-button").click()
         # Studio then shows either a share dialog or a "still processing" notice; both
         # mean the video and its settings are saved. Visibility applies after processing.

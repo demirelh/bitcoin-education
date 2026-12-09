@@ -2,7 +2,7 @@ from unittest.mock import MagicMock, call
 
 import pytest
 
-from btcedu.services.youtube_studio_service import YouTubeStudioService
+from btcedu.services.youtube_studio_service import YouTubeStudioService, YouTubeUploadError
 
 
 @pytest.fixture
@@ -189,3 +189,51 @@ def test_no_thumbnail_requested_touches_nothing(tmp_path):
     assert YouTubeStudioService(tmp_path)._set_thumbnail(page, None) is False
     assert YouTubeStudioService(tmp_path)._set_thumbnail(page, tmp_path / "missing.jpg") is False
     page.locator.assert_not_called()
+
+
+def _visibility_page(checked: list[str | None]):
+    page = MagicMock()
+    radio = MagicMock()
+    radio.count.return_value = 1
+    radio.get_attribute.side_effect = checked
+    done = MagicMock()
+    page.locator.side_effect = lambda selector: {
+        'tp-yt-paper-radio-button[name="UNLISTED"]': radio,
+        "ytcp-uploads-dialog #done-button": done,
+    }.get(selector, MagicMock(count=MagicMock(return_value=0)))
+    return page, radio, done
+
+
+def test_visibility_step_is_reached_before_choosing():
+    page, radio, done = _visibility_page(["true"])
+    radio.is_visible.side_effect = [False, False, True]
+    next_button = MagicMock()
+    locate = page.locator.side_effect
+    page.locator.side_effect = lambda selector: (
+        next_button if selector == "ytcp-uploads-dialog #next-button" else locate(selector)
+    )
+
+    YouTubeStudioService._publish(page, "UNLISTED")
+
+    assert next_button.click.call_count == 2
+    radio.click.assert_called_once()
+    done.click.assert_called_once()
+
+
+def test_visibility_is_clicked_again_until_studio_selects_it():
+    page, radio, done = _visibility_page(["false", "true"])
+
+    YouTubeStudioService._publish(page, "UNLISTED")
+
+    assert radio.click.call_count == 2
+    done.click.assert_called_once()
+
+
+def test_unselected_visibility_never_saves_a_private_draft():
+    page, radio, done = _visibility_page(["false", "false", None])
+
+    with pytest.raises(YouTubeUploadError, match="did not select the UNLISTED"):
+        YouTubeStudioService._publish(page, "UNLISTED")
+
+    assert radio.click.call_count == 3
+    done.click.assert_not_called()

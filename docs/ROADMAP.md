@@ -422,13 +422,22 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
    `data/logs/heygen-credits.log` nach dem ersten Cron-Lauf (08.12. 12:30).
 2. **Du:** Testmail an `info@almanya24.de` schicken (muss in Gmail ankommen, notfalls im Spam).
 3. **Agent:** Folge 09.12. nach dem Render ansehen – erste mit 3D-Intro (Datum, Musiknachlauf,
-   Bildnachweise in der YouTube-Beschreibung); Avatar-IV-Vergleichsclip (vormittags).
+   Bildnachweise in der YouTube-Beschreibung) und ohne Raumton-Rauschen; prüfen, dass sie im
+   Studio wirklich „nicht gelistet“ ist (`yt-dlp --print "%(availability)s"`);
+   Avatar-IV-Vergleichsclip (vormittags).
+   Folgepunkte Studio-Upload (QA): Grund im Indeterminate-Fehlertext mitgeben, nach
+   „Fertig“ die Veröffentlichungsmeldung prüfen, Schrittwechsel per `wait_for` statt fester Pause.
+4. **Du:** Bildqualität – YouTube liefert unsere 1080p-Folgen mit nur 0,64 Mbit/s (AV1) bzw.
+   1,4 Mbit/s (H.264) aus (06.12. gemessen), unser `draft.mp4` hat 2,8 Mbit/s und ist kaum
+   schlechter als das HeyGen-Original. Vorschlag: Upload in 1440p (YouTube vergibt dann mehr
+   Bitrate); kostet längeren GitHub-Render und etwa doppelte Dateigröße. Erst nach deinem OK
+   mit einem privaten Test-Upload belegen.
    Vorbestehend rot (auch auf `a210204`): `tests/test_video_enhancements.py`
    `test_all_enhancements_together` und `test_the_news_profile_shows_still_pictures`.
-4. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
+5. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
    vs. LED-Wand) und Empfehlung.
-5. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
-6. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf „Öffentlich".
+6. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
+7. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf „Öffentlich".
 
 ## Einordnung älterer Pläne
 
@@ -443,6 +452,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-09 | Betreiber: Rauschen beim Sprecher (08.12.) und Bild zu pixelig. Rauschen = künstlicher Raumton der voice_room-Kette (Pausen −77 → −60 dBFS), im Profil abgeschaltet (`0292eae`). Nebenbefund: 03., 07. und 08.12. lagen im Studio als private Entwürfe ohne Sichtbarkeit, obwohl als veröffentlicht verbucht; Entwürfe als „nicht gelistet“ abgeschlossen, Uploader prüft die Auswahl jetzt (`9e6a629`). Bild: YouTube-Bitrate ist der Engpass, 1440p-Upload zur Entscheidung |
 | 2026-12-09 | 3D-Intro freigegeben und eingebaut (`fb81c17`, QA freigegeben): Würfelmontage + Logo mit Datum je Folge, Titelmusik läuft unter der Eröffnung weiter, Bildnachweise in der Beschreibung; Scratch-Render geprüft (Ton durchgehend, Intro −15,2 / Kapitel −15,5 LUFS). Minuten-Vorschau korrigiert (zweite Hälfte war stumm: Mix endete mit der 30-s-Musik) |
 | 2026-12-08 | Folge 08.12. scheiterte bei anchorgen zweimal an einem HeyGen-Zeitlimit vor der Bestellung; manueller `btcedu retry` 23:10: 9 Clips (0,59 USD), Avatar- und Videoprüfung automatisch ohne Befund, Render auf GitHub, 23:42 über YouTube Studio hochgeladen (nicht gelistet). Drittes Intro-Bild durch Kohl/Reagan am Brandenburger Tor 1987 (gemeinfrei) ersetzt, Vorschauen neu |
 | 2026-12-08 | Betreiber nach der Folge 07.12.: Moderatorin wieder vor dem Pult (`fa836ad`, Revert von `7ac628c`) und wieder Nazlı Yeni statt İrem (`0a3ffc9`, Revert von `5cf6688`); gilt ab der Folge 08.12. Intro-Montage auf den Takt der Musik gelegt (Vorschau `preview_takt.mp4`, Einbau nach Freigabe) |

@@ -22,7 +22,6 @@ from btcedu.core.renderer import (
     title_card_texts,
 )
 from btcedu.core.renderer import _intro_sequence_source as _real_intro_sequence_source
-from btcedu.core.renderer import _output_resolution as _real_output_resolution
 from btcedu.db import Base
 from btcedu.models import (  # noqa: F401 - register tables render_video reads
     avatar_audio_asset,
@@ -1442,7 +1441,10 @@ def test_title_sequence_opens_the_video_and_its_music_runs_on(
         encoding="utf-8",
     )
     monkeypatch.setattr("btcedu.core.renderer._intro_sequence_source", _real_intro_sequence_source)
-    monkeypatch.setattr("btcedu.core.renderer._output_resolution", _real_output_resolution)
+    # No profile scales its output today; switched on here to pin the order of the steps.
+    monkeypatch.setattr(
+        "btcedu.core.renderer._output_resolution", lambda _cfg, _settings: "2560x1440"
+    )
     monkeypatch.setattr("btcedu.core.loudness.normalize_loudness", lambda *a, **kw: None)
 
     episode = Episode(

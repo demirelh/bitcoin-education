@@ -119,10 +119,10 @@ def _no_real_intro_sequence(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _no_real_upscale(monkeypatch):
-    """The tagesschau_tr profile publishes in 1440p; render tests keep the render size.
+    """Render tests keep the render size even if a profile scales its published file.
 
-    Otherwise every render test on the profile would scale its placeholder draft
-    with a real ffmpeg. A test of the scaling patches the seam itself.
+    Otherwise such a profile would make every render test scale its placeholder
+    draft with a real ffmpeg. A test of the scaling patches the seam itself.
     """
     monkeypatch.setattr("btcedu.core.renderer._output_resolution", lambda _cfg, _settings: None)
     yield

@@ -35,6 +35,10 @@ _PERCENT = re.compile(r"\d+\s*%")
 _VISIBILITY = {"private": "PRIVATE", "unlisted": "UNLISTED", "public": "PUBLIC"}
 _THUMB_TIMEOUT_MS = 10_000
 _TRUST_DIALOG = "yt-trust-tiers-wizard-dialog tp-yt-paper-dialog:visible"
+_SHARE_DIALOG = "ytcp-video-share-dialog tp-yt-paper-dialog"
+_PRECHECK_DIALOG = "ytcp-prechecks-warning-dialog tp-yt-paper-dialog"
+_PRECHECK_WAIT_MS = 20_000
+_PRECHECK_ATTEMPTS = 45
 
 
 class _ThumbnailLocked(Exception):
@@ -329,8 +333,7 @@ class YouTubeStudioService:
                 break
             page.locator("ytcp-uploads-dialog #next-button").click()
             page.wait_for_timeout(1_500)
-        # With nothing selected Studio saves a private draft and still shows its share
-        # dialog (03., 07. and 08.12.), so the choice is verified before saving.
+        # Saving without a selected visibility would leave a private draft.
         for _ in range(3):
             radio.click()
             page.wait_for_timeout(500)
@@ -338,10 +341,34 @@ class YouTubeStudioService:
                 break
         else:
             raise YouTubeUploadError(f"Studio did not select the {visibility} visibility")
-        page.locator("ytcp-uploads-dialog #done-button").click()
-        # Studio then shows either a share dialog or a "still processing" notice; both
-        # mean the video and its settings are saved. Visibility applies after processing.
-        page.wait_for_timeout(8_000)
+        # Saving while YouTube's pre-checks still run opens a warning. Dismissing it any
+        # other way than "OK" left a private draft (03., 07. and 08.12.); "publish anyway"
+        # risks a restricted video. So: OK, wait, save again until Studio confirms.
+        share = page.locator(_SHARE_DIALOG).first
+        precheck = page.locator(_PRECHECK_DIALOG).first
+        for _ in range(_PRECHECK_ATTEMPTS):
+            page.locator("ytcp-uploads-dialog #done-button").click()
+            outcome = None
+            for _ in range(30):
+                if share.is_visible():
+                    outcome = "published"
+                    break
+                if precheck.is_visible():
+                    outcome = "checks_running"
+                    break
+                page.wait_for_timeout(1_000)
+            if outcome == "published":
+                break
+            if outcome is None:
+                raise YouTubeUploadError(
+                    "Studio confirmed neither the publication nor running checks"
+                )
+            page.locator("ytcp-prechecks-warning-dialog #primary-action-button").first.click()
+            page.wait_for_timeout(_PRECHECK_WAIT_MS)
+        else:
+            raise YouTubeUploadError(
+                "YouTube's pre-checks did not finish; the video is still a draft"
+            )
         for _ in range(2):
             close = page.locator(
                 "tp-yt-paper-dialog:visible #close-button, ytcp-dialog:visible #close-button"

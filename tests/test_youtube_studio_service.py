@@ -237,3 +237,61 @@ def test_unselected_visibility_never_saves_a_private_draft():
 
     assert radio.click.call_count == 3
     done.click.assert_not_called()
+
+
+def _saving_page(outcomes: list[str]):
+    """A page past the visibility choice; each save shows the next outcome."""
+    page = MagicMock()
+    radio = MagicMock()
+    radio.count.return_value = 1
+    radio.get_attribute.return_value = "true"
+    done, ok, publish_anyway = MagicMock(), MagicMock(), MagicMock()
+    share, precheck = MagicMock(), MagicMock()
+    shown = {"current": None}
+
+    def save():
+        shown["current"] = outcomes.pop(0) if outcomes else None
+
+    done.click.side_effect = save
+    share.first.is_visible.side_effect = lambda: shown["current"] == "published"
+    precheck.first.is_visible.side_effect = lambda: shown["current"] == "checks"
+    locators = {
+        'tp-yt-paper-radio-button[name="UNLISTED"]': radio,
+        "ytcp-uploads-dialog #done-button": done,
+        "ytcp-video-share-dialog tp-yt-paper-dialog": share,
+        "ytcp-prechecks-warning-dialog tp-yt-paper-dialog": precheck,
+        "ytcp-prechecks-warning-dialog #primary-action-button": MagicMock(first=ok),
+        "ytcp-prechecks-warning-dialog #secondary-action-button": publish_anyway,
+    }
+    page.locator.side_effect = lambda selector: locators.get(
+        selector, MagicMock(count=MagicMock(return_value=0))
+    )
+    return page, done, ok, publish_anyway
+
+
+def test_running_prechecks_are_waited_out_never_published_anyway():
+    page, done, ok, publish_anyway = _saving_page(["checks", "checks", "published"])
+
+    YouTubeStudioService._publish(page, "UNLISTED")
+
+    assert done.click.call_count == 3
+    assert ok.click.call_count == 2
+    publish_anyway.click.assert_not_called()
+
+
+def test_save_without_any_confirmation_fails_instead_of_leaving_a_draft():
+    page, _done, _ok, publish_anyway = _saving_page([])
+
+    with pytest.raises(YouTubeUploadError, match="neither the publication"):
+        YouTubeStudioService._publish(page, "UNLISTED")
+    publish_anyway.click.assert_not_called()
+
+
+def test_prechecks_that_never_finish_fail_loudly(monkeypatch):
+    monkeypatch.setattr("btcedu.services.youtube_studio_service._PRECHECK_ATTEMPTS", 3)
+    page, done, ok, publish_anyway = _saving_page(["checks"] * 5)
+
+    with pytest.raises(YouTubeUploadError, match="still a draft"):
+        YouTubeStudioService._publish(page, "UNLISTED")
+    assert done.click.call_count == 3
+    publish_anyway.click.assert_not_called()

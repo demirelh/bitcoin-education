@@ -450,6 +450,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-09 | Folge 08.12. auf Betreiberwunsch neu erzeugt (GitHub-Render, keine neuen TTS-/HeyGen-Kosten): 3D-Intro mit Datum, ohne Raumton (Pausen −76,8 statt −59,9 dBFS), 8:04. Unter Pipeline-Sperre PUBLISHED→APPROVED und `publish --force`: neu `DqXrR5Fb418` (nicht gelistet, ohne Handarbeit veröffentlicht, Intro-Nachweise und verschobene Kapitelmarken in der Beschreibung); alte Fassung `oi6SvnzPKrM` gelöscht. Hinweis: für erzwungenes Neu-Veröffentlichen gibt es keinen CLI-Weg, der den Status zurücksetzt |
 | 2026-12-09 | Betreiber: bei 1080p bleiben (`05df025`, Schalter `render.output_resolution` bleibt im Code, in keinem Profil gesetzt); die 7 Testvideos auf dem Kanal gelöscht |
 | 2026-12-09 | Test-Uploads: 9e6a629 reichte nicht – Studio zeigt beim Speichern während der YouTube-Vorabprüfung eine Warnung, deren Wegklicken einen privaten Entwurf hinterließ (eigentliche Ursache 03./07./08.12.). Fix `d228482`: „OK“, warten, erneut speichern bis „Video ist veröffentlicht“; per echtem Upload belegt. 1440p-Vergleich: 1080p-Wiedergabe kaum besser, nur zusätzliche 1440p-Stufe |
 | 2026-12-09 | Upload in 1440p (`b9ae04c`, QA freigegeben): Kapitel bleiben 1080p, nur das fertige Programm wird nach Musik-Mix und 1080p-Untertitelkopie mit Lanczos auf 2560×1440 skaliert; Scratch-Render geprüft (6,3 Mbit/s, Ton durchgehend). Erste Folge: 09.12. |

@@ -488,3 +488,180 @@ class TestSceneRenderEndToEnd:
         assert (shifted.start, shifted.end) == (0.9, 2.1)
         assert shifted.items == [("A", 0.9), ("B", 1.6)]
         assert duration == pytest.approx(2.5)
+
+
+def _weather_scene(scene_id: str, beat: int, visual_mode: str, indices: list[int], seconds: float):
+    from btcedu.core.scene_planner import Scene
+
+    studio = visual_mode == "studio_composite"
+    return Scene(
+        scene_id=scene_id,
+        chapter_id="ch01",
+        order=beat,
+        beat_index=beat,
+        speaker_role="anchor_female",
+        purpose="weather_handover" if studio else "weather",
+        segment_indices=indices,
+        text_hash="t",
+        audio_file=None,
+        expected_duration_seconds=seconds,
+        visual_mode=visual_mode,
+        template_id="studio_weather_handover",
+        background_asset="images/ch01.png",
+        background_asset_type="image",
+        display_zone_id="main_wall" if studio else None,
+        display_fit_mode="cover",
+        focus_point=None,
+        transition_in="cut",
+        needs_avatar=studio,
+    )
+
+
+class TestWeatherHandover:
+    """The presenter hands over in the studio; the rendered weather follows full frame."""
+
+    handover = _weather_scene("ch01_s00", 0, "studio_composite", [0], 2.0)
+    forecast = _weather_scene("ch01_s01", 1, "weather_renderer", [1], 8.0)
+
+    def test_only_a_handover_followed_by_the_weather_is_recognised(self):
+        from types import SimpleNamespace
+
+        from btcedu.core.renderer import _weather_handover_plan
+
+        def ctx(scenes, mode="avatar"):
+            return SimpleNamespace(presentation_mode=mode, scenes_for=lambda _cid: scenes)
+
+        pair = [self.handover, self.forecast]
+        assert _weather_handover_plan(ctx(pair), "ch01", {"ch01"}) == pair
+        assert _weather_handover_plan(ctx(pair), "ch01", set()) == []
+        assert _weather_handover_plan(None, "ch01", {"ch01"}) == []
+        # Plans made before the split keep the full-frame weather chapter.
+        assert _weather_handover_plan(ctx([self.handover]), "ch01", {"ch01"}) == []
+        # Without the presenter in the picture there is no hand-over to show.
+        voice_over = ctx(pair, mode="voice_over_override")
+        assert _weather_handover_plan(voice_over, "ch01", {"ch01"}) == []
+
+    def _render(self, db_session, settings, monkeypatch, *, animation_ok=True, fresh_episode=True):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from btcedu.services.ffmpeg_service import ConcatResult, SegmentResult
+
+        if fresh_episode:
+            _episode(db_session)
+            base = _write_inputs(Path(settings.outputs_dir))
+            chapters = json.loads((base / "chapters.json").read_text())
+            lower_third = {"type": "lower_third", "text": "HAVA", "start_offset_seconds": 1.0}
+            chapters["chapters"][0]["overlays"] = [{**lower_third, "duration_seconds": 5.0}]
+            (base / "chapters.json").write_text(json.dumps(chapters))
+            images = json.loads((base / "images" / "manifest.json").read_text())
+            images["images"][0]["metadata"] = {"beat_index": 0, "category": "weather"}
+            (base / "images" / "manifest.json").write_text(json.dumps(images))
+            (base / "images" / "ch01_weather.json").write_text("{}")
+            tts = json.loads((base / "tts" / "manifest.json").read_text())
+            tts["segments"][0]["duration_seconds"] = 10.0
+            tts["segments"][0]["metadata"] = {
+                "speaker_parts": [
+                    {"file": "p0.mp3", "duration_seconds": 2.0, "role": "anchor_female"},
+                    {"file": "p1.mp3", "duration_seconds": 8.0, "role": "anchor_female"},
+                ]
+            }
+            (base / "tts" / "manifest.json").write_text(json.dumps(tts))
+        settings.dry_run = False
+
+        ctx = SimpleNamespace(
+            presentation_mode="avatar",
+            scenes=[self.handover, self.forecast],
+            scenes_for=lambda cid: [self.handover, self.forecast] if cid == "ch01" else [],
+        )
+        monkeypatch.setattr("btcedu.core.renderer._load_scene_context", lambda *a, **k: ctx)
+        monkeypatch.setattr("btcedu.core.renderer._require_anchor_approval", lambda *a, **k: None)
+        monkeypatch.setattr(
+            "btcedu.core.weather.models.WeatherData.model_validate_json", lambda *a, **k: object()
+        )
+        planned: list[float] = []
+
+        def fake_plan(_data, seconds, **_kw):
+            planned.append(seconds)
+            return SimpleNamespace(model_dump_json=lambda **_k: "{}")
+
+        def fake_weather_video(_data, _plan, path, **_kw):
+            # Like the real renderer's cache: an unchanged animation is not rewritten.
+            if animation_ok and not Path(path).exists():
+                Path(path).write_bytes(b"weather video")
+            return SimpleNamespace(success=animation_ok)
+
+        monkeypatch.setattr("btcedu.core.weather.scene_planner.plan_weather_scenes", fake_plan)
+        monkeypatch.setattr(
+            "btcedu.core.weather.renderer.render_weather_scene_video", fake_weather_video
+        )
+        scene_calls: list[dict] = []
+        still_calls: list[dict] = []
+
+        def fake_scene_chapter(**kw):
+            scene_calls.append(kw)
+            Path(kw["output_path"]).write_bytes(b"chapter")
+            return SegmentResult(str(kw["output_path"]), kw["duration"], 7, [], 0, ""), []
+
+        def fake_still(image_path, audio_path, output_path, duration, **kw):
+            still_calls.append({"image_path": image_path, **kw})
+            Path(output_path).write_bytes(b"chapter")
+            return SegmentResult(str(output_path), duration, 7, [], 0, "")
+
+        def fake_concat(segment_paths, output_path, **_kw):
+            Path(output_path).write_bytes(b"draft")
+            return ConcatResult(output_path, 10.0, 5, len(segment_paths), [], 0, "")
+
+        monkeypatch.setattr("btcedu.core.renderer._render_scene_chapter", fake_scene_chapter)
+        with (
+            patch("btcedu.services.ffmpeg_service.create_segment", side_effect=fake_still),
+            patch("btcedu.services.ffmpeg_service.concatenate_segments", side_effect=fake_concat),
+            patch("btcedu.services.ffmpeg_service.get_ffmpeg_version", return_value="ffmpeg 7"),
+            patch("btcedu.services.ffmpeg_service.create_intro_segment"),
+            patch("btcedu.services.ffmpeg_service.create_outro_segment"),
+        ):
+            render_video(db_session, "ep001", settings, force=not fresh_episode)
+        return planned, scene_calls, still_calls
+
+    def test_the_weather_chapter_is_cut_after_the_handover(self, db_session, settings, monkeypatch):
+        from btcedu.core.scene_renderer import _overlay_type
+
+        planned, scene_calls, _still = self._render(db_session, settings, monkeypatch)
+
+        # The animation only fills the shot after the hand-over (plus the tail headroom).
+        assert planned == [pytest.approx(8.15)]
+        (call,) = scene_calls
+        handover, forecast = call["scenes"]
+        assert handover == self.handover
+        assert forecast.scene_id == "ch01_s01"
+        assert forecast.background_asset == "images/ch01_weather.mp4"
+        assert forecast.background_asset_type == "video"
+        assert all(_overlay_type(spec) != "lower_third" for spec in call["overlays"])
+
+    def test_a_handover_chapter_is_never_reused_whole(self, db_session, settings, monkeypatch):
+        """A newer hand-over clip must reach the video; only the shot cache may skip work."""
+        from btcedu.services.ffmpeg_service import MediaInfo
+
+        base = Path(settings.outputs_dir) / "ep001"
+        self._render(db_session, settings, monkeypatch)
+        assert (base / "render" / "segments" / "ch01.mp4").exists()
+        # The first render's chapter would pass the cache's validity probe.
+        probed = MediaInfo(10.0, 320, 180, "h264", "aac", 7, "mp4")
+        monkeypatch.setattr("btcedu.services.ffmpeg_service.probe_media", lambda *_a, **_k: probed)
+
+        _planned, scene_calls, _still = self._render(
+            db_session, settings, monkeypatch, fresh_episode=False
+        )
+
+        assert len(scene_calls) == 1
+
+    def test_a_failed_animation_keeps_the_still_card_full_frame(
+        self, db_session, settings, monkeypatch
+    ):
+        """A still card through the scene path would get the photo moves of a shot."""
+        _planned, scene_calls, still_calls = self._render(
+            db_session, settings, monkeypatch, animation_ok=False
+        )
+
+        assert scene_calls == []
+        assert [Path(c["image_path"]).name for c in still_calls] == ["ch01.png"]

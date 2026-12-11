@@ -4,7 +4,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -795,6 +795,23 @@ def render_video(
                         subtitle_cues[chapter.chapter_id], lead_in
                     )
 
+            _weather_pair = (
+                _weather_handover_plan(scene_ctx, chapter.chapter_id, _weather_ids)
+                if not settings.dry_run
+                else []
+            )
+            weather_seconds = duration
+            if _weather_pair:
+                from btcedu.core.scene_renderer import SCENE_TAIL_HEADROOM_SECONDS, scene_durations
+
+                # The animation only has to fill the shot after the hand-over.
+                weather_seconds = (
+                    scene_durations(
+                        _weather_pair, _speaker_parts(chapter.chapter_id, tts_manifest), duration
+                    )[-1]
+                    + SCENE_TAIL_HEADROOM_SECONDS
+                )
+
             image_entry = next(
                 (
                     entry
@@ -823,7 +840,7 @@ def render_video(
                     )
                     actual_scene_plan = plan_weather_scenes(
                         weather_data,
-                        duration,
+                        weather_seconds,
                         story_id=chapter.chapter_id,
                     )
                     actual_scene_plan_path = (
@@ -940,7 +957,7 @@ def render_video(
                 scene_ctx is not None
                 and bool(scene_ctx.scenes_for(chapter.chapter_id))
                 and chapter.chapter_id not in _weather_ids
-            )
+            ) or bool(_weather_pair and asset_type == "video")
             if (
                 segment_path.exists()
                 and segment_path.stat().st_size > 0
@@ -1030,12 +1047,30 @@ def render_video(
             )
 
             # A weather chapter keeps its own deterministic renderer; the scene
-            # path only ever cuts a news chapter.
+            # path cuts it only for the presenter's hand-over to the animation.
             chapter_scenes = (
                 scene_ctx.scenes_for(chapter.chapter_id)
                 if scene_ctx is not None and chapter.chapter_id not in _weather_ids
                 else []
             )
+            # A still card would get the photo moves of a scene shot; it stays full frame.
+            if _weather_pair and asset_type == "video":
+                # The presenter hands over in front of the still card on the wall
+                # (a moving wall needs > 4 GB on the Pi); the animation follows full frame.
+                chapter_scenes = [
+                    _weather_pair[0],
+                    replace(
+                        _weather_pair[1],
+                        background_asset=Path(media_path).relative_to(base_dir).as_posix(),
+                        background_asset_type="video",
+                    ),
+                ]
+                from btcedu.core.scene_renderer import _overlay_type
+
+                # The card carries its own title; a lower third on a 4 s shot is unreadable.
+                overlay_specs = [
+                    spec for spec in overlay_specs if _overlay_type(spec) != "lower_third"
+                ]
             use_scenes = len(chapter_scenes) >= 1 and not settings.dry_run
 
             # Phase 4: Branch on asset_type for video vs image segments
@@ -2620,6 +2655,28 @@ def _beat_durations(beats: list[dict], parts: list[dict], total_duration: float)
     durations = [total_duration * w / total_weight for w in weights]
     durations[-1] = round(total_duration - sum(durations[:-1]), 3)
     return durations
+
+
+def _weather_handover_plan(scene_ctx, chapter_id: str, weather_ids) -> list:
+    """The plan's [presenter hand-over, rendered weather] pair, or [] for older plans.
+
+    Older plans carry one studio shot for the whole weather chapter; those keep
+    the full-frame weather chapter they were always rendered as.
+    """
+    if scene_ctx is None or chapter_id not in weather_ids:
+        return []
+    from btcedu.core.scene_planner import VISUAL_MODE_WEATHER
+    from btcedu.core.scene_renderer import shows_presenter
+
+    scenes = scene_ctx.scenes_for(chapter_id)
+    # Without the presenter in the picture (voice-over) there is nothing to hand over.
+    if (
+        len(scenes) == 2
+        and shows_presenter(scene_ctx, scenes[0])
+        and scenes[1].visual_mode == VISUAL_MODE_WEATHER
+    ):
+        return list(scenes)
+    return []
 
 
 def _speaker_parts(chapter_id: str, tts_manifest: dict) -> list[dict]:

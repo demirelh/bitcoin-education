@@ -45,6 +45,7 @@ CAMERA_ANCHOR_CLOSE = "studio_anchor_close"
 VISUAL_MODE_STUDIO = "studio_composite"
 VISUAL_MODE_FULLSCREEN = "fullscreen_media"
 VISUAL_MODE_WEATHER = "weather_renderer"
+WEATHER_HANDOVER_PURPOSE = "weather_handover"
 
 
 def _utcnow() -> datetime:
@@ -255,6 +256,41 @@ def _template_for(
     return TEMPLATE_ANCHOR_RETURN, VISUAL_MODE_STUDIO
 
 
+def split_weather_handover(blocks: list[dict], segments: list[dict]) -> list[dict]:
+    """Give a weather chapter's opening hand-over sentence a block of its own.
+
+    The presenter speaks both the hand-over and the forecast, so the speaker
+    grouping merges them into one studio block and the avatar was ordered for
+    the whole forecast, although the picture shows the weather card. Split off,
+    only the hand-over is a presenter shot; the rest is the rendered card.
+    """
+    if not blocks or len(blocks[0]["segment_indices"]) < 2:
+        return blocks
+    first = blocks[0]
+    if first["purposes"][0] != WEATHER_HANDOVER_PURPOSE:
+        return blocks
+
+    def text_of(indices: list[int]) -> str:
+        return " ".join(str(segments[i].get("text") or "").strip() for i in indices).strip()
+
+    handover = {
+        "beat_index": 0,
+        "role": first["role"],
+        "purposes": first["purposes"][:1],
+        "segment_indices": first["segment_indices"][:1],
+        "text": text_of(first["segment_indices"][:1]),
+    }
+    rest = {
+        "beat_index": 1,
+        "role": first["role"],
+        "purposes": first["purposes"][1:],
+        "segment_indices": first["segment_indices"][1:],
+        "text": text_of(first["segment_indices"][1:]),
+    }
+    later = [{**block, "beat_index": block["beat_index"] + 1} for block in blocks[1:]]
+    return [handover, rest, *later]
+
+
 def build_scenes(
     chapters: list,
     audio_entries: dict[str, dict],
@@ -278,6 +314,8 @@ def build_scenes(
         images = _chapter_images(chapter_id, image_manifest)
 
         blocks = speaker_blocks(segments)
+        if is_weather:
+            blocks = split_weather_handover(blocks, segments)
         if not blocks:
             # No speaker information: one block for the whole chapter, spoken by
             # whoever the chapter names, so the plan still covers every second
@@ -303,7 +341,9 @@ def build_scenes(
                 is_last_chapter=chapter_index == last_chapter_index,
                 is_first_block=block_position == 0,
             )
-            if is_weather and role != ROLE_ANCHOR:
+            if is_weather and (
+                role != ROLE_ANCHOR or WEATHER_HANDOVER_PURPOSE not in block["purposes"]
+            ):
                 # The weather itself is rendered deterministically; the anchor
                 # only hands over to it.
                 visual_mode = VISUAL_MODE_WEATHER

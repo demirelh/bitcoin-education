@@ -20,6 +20,7 @@ from btcedu.core.scene_planner import (
     TEMPLATE_WEATHER,
     VISUAL_MODE_FULLSCREEN,
     VISUAL_MODE_STUDIO,
+    VISUAL_MODE_WEATHER,
     anchor_scenes,
     block_durations,
     build_scenes,
@@ -261,21 +262,62 @@ class TestTemplates:
                 assert scene.display_zone_id is None
                 assert scene.needs_avatar is False
 
-    def test_a_weather_chapter_hands_over_rather_than_being_generated(self):
+    def test_only_the_weather_handover_is_a_presenter_shot(self):
+        """The presenter reads the forecast over the card; only her hand-over is seen."""
         chapters = [
             _chapter("ch01", [_segment(ROLE_ANCHOR, "merhaba")]),
-            _chapter("ch09", [_segment(ROLE_ANCHOR, "hava durumu")], is_weather=True),
+            _chapter(
+                "ch09",
+                [
+                    _segment(ROLE_ANCHOR, "Hava nasıl olacak, bakalım.", "weather_handover"),
+                    _segment(ROLE_ANCHOR, "Yarın yağmurlu.", "weather"),
+                ],
+                is_weather=True,
+            ),
             _chapter("ch10", [_segment(ROLE_ANCHOR, "iyi geceler")]),
         ]
-        audio = {
-            "ch09": _audio("ch09", 20.0, [_part(ROLE_ANCHOR, 20.0, "ch09_p0.mp3")]),
-        }
+        parts = [_part(ROLE_ANCHOR, 2.0, "ch09_p0.mp3"), _part(ROLE_ANCHOR, 18.0, "ch09_p1.mp3")]
+        audio = {"ch09": _audio("ch09", 20.0, parts)}
 
         scenes = build_scenes(chapters, audio, {"images": []})
-        weather = next(s for s in scenes if s.chapter_id == "ch09")
+        handover, forecast = [s for s in scenes if s.chapter_id == "ch09"]
 
-        assert weather.template_id == TEMPLATE_WEATHER
-        assert weather.visual_mode == VISUAL_MODE_STUDIO
+        assert handover.template_id == TEMPLATE_WEATHER
+        assert handover.visual_mode == VISUAL_MODE_STUDIO
+        assert handover.needs_avatar is True
+        assert handover.segment_indices == [0]
+        assert handover.expected_duration_seconds == pytest.approx(2.0)
+        assert forecast.visual_mode == VISUAL_MODE_WEATHER
+        assert forecast.needs_avatar is False
+        assert forecast.segment_indices == [1]
+        assert [s.chapter_id for s in anchor_scenes(scenes)].count("ch09") == 1
+
+    def test_a_weather_chapter_without_handover_is_only_the_card(self):
+        chapters = [
+            _chapter("ch01", [_segment(ROLE_ANCHOR, "merhaba")]),
+            _chapter("ch09", [_segment(ROLE_ANCHOR, "hava", "weather")], is_weather=True),
+            _chapter("ch10", [_segment(ROLE_ANCHOR, "iyi geceler")]),
+        ]
+        audio = {"ch09": _audio("ch09", 20.0, [_part(ROLE_ANCHOR, 20.0, "ch09_p0.mp3")])}
+
+        scenes = build_scenes(chapters, audio, {"images": []})
+        weather = [s for s in scenes if s.chapter_id == "ch09"]
+
+        assert [(s.visual_mode, s.needs_avatar) for s in weather] == [
+            (VISUAL_MODE_WEATHER, False)
+        ]
+
+    def test_news_chapters_keep_a_leading_transition_in_their_block(self):
+        """Only weather chapters split their first sentence off."""
+        segments = [
+            _segment(ROLE_ANCHOR, "Bakalım.", "weather_handover"),
+            _segment(ROLE_ANCHOR, "Haber.", "report"),
+        ]
+        audio = {"ch01": _audio("ch01", 10.0, [])}
+
+        scenes = build_scenes([_chapter("ch01", segments)], audio, {"images": []})
+
+        assert len(scenes) == 1
 
     def test_every_block_gets_the_picture_made_for_it(self):
         chapters, audio, images = _three_chapter_episode()

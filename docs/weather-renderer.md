@@ -115,6 +115,17 @@ narration, structured JSON, source spans, validation findings, scene plan,
 preview asset, fallback, renderer version, and cache state. Rerender actions
 only invoke image generation; they never publish an episode.
 
+## Presenter episodes
+
+When the episode has a studio presenter, the scene planner gives the weather
+chapter's opening hand-over sentence (speaker purpose `weather_handover`) its
+own studio shot and plans the forecast itself as `weather_renderer`, which is
+never sent to HeyGen. The renderer cuts the chapter as hand-over (presenter in
+front of the still card on the wall) → dissolve → the animated weather video
+full frame, planned only for the time after the hand-over. If the animation is
+missing, in voice-over mode, or for plans made before this split, the whole
+chapter stays the full-frame weather card as before.
+
 ## Fallbacks and review
 
 The fallback order is:

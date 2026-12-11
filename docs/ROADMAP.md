@@ -422,8 +422,16 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 3. **Agent:** Pünktlichkeit – 09.12. und 10.12. erst gegen 22:15 online (Ziel M4: vor 21:30);
    Engpass je Stufe aus den PipelineRun-Zeiten bestimmen und den größten Block angehen.
 4. **Agent:** anchorgen nach vorübergehendem HeyGen-Fehler automatisch wiederholen (M3).
-5. **Agent:** Avatar-IV-Vergleichsclip (vormittags, wenige Credits) und Empfehlung;
-   Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte vs. LED-Wand).
+5. **Du:** Wetter in Avatar-Folgen – Variante wählen (Befund 11.12.: die Moderatorin ist beim
+   Wetter nie zu sehen, die Wetterkarte läuft im Vollbild, HeyGen erzeugt trotzdem täglich
+   einen ~68-s-Clip, ≈ 4,5 Credits, der verworfen wird). **A (empfohlen):** kurze Übergabe im
+   Studio (nur der Übergabesatz, ~4 s HeyGen), dann Vollbild-Wetterkarte wie tagesschau –
+   spart ~4 Credits je Folge. **B:** Moderatorin die ganze Wetterstrecke im Studio vor der
+   Karte an der Wand – nutzt den Clip, aber das Compositing mit Video an der Wand braucht auf
+   dem Pi > 4 GB (earlyoom beendete am 11.12. Home Assistant; nur bei lokalem Render-Rückfall
+   relevant). Danach **Agent:** Umsetzung tagsüber mit Tests/QA.
+   **Du:** Avatar IV/V – mit Shirley nicht möglich („Dieser Avatar unterstützt die Engines
+   Avatar IV oder V nicht“); nur mit anderem Stock-Avatar oder eigenem Digital Twin.
 6. **Agent:** Kleinkram – Studio-Upload: Grund im Indeterminate-Fehlertext und Log je
    Runde; vorbestehend rote Tests `tests/test_video_enhancements.py`
    (`test_all_enhancements_together`, `test_the_news_profile_shows_still_pictures`).
@@ -444,6 +452,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-11 | Avatar-IV-Vergleich nicht möglich: HeyGen sperrt IV/V für den Stock-Avatar Shirley (kostenlos geprüft, nichts bestellt). Wetter: Moderatorin beim Wetter nie im Bild, der täglich bezahlte ~68-s-Wetterclip wird verworfen; Studio-Wetterszene mit Video an der Wand braucht auf dem Pi > 4 GB (Scratch-Test, earlyoom beendete Home Assistant, startete neu; zweiter Versuch mit Speicherwächter ohne Folgen abgebrochen) |
 | 2026-12-11 | Geprüft: 09.12. und 10.12. kamen über die lokale Aufnahme, liefen ohne Eingriff durch und sind nicht gelistet online (`O2ztltKXAMs`, `LT5U1wvdCkc`), beide mit 3D-Intro, 6 Bildnachweisen und ohne Raumton (Pausen −70/−73 dBFS); HeyGen-Guthaben-Log läuft (852 Credits); online jeweils erst ~22:15 |
 | 2026-12-09 | Folge 08.12. auf Betreiberwunsch neu erzeugt (GitHub-Render, keine neuen TTS-/HeyGen-Kosten): 3D-Intro mit Datum, ohne Raumton (Pausen −76,8 statt −59,9 dBFS), 8:04. Unter Pipeline-Sperre PUBLISHED→APPROVED und `publish --force`: neu `DqXrR5Fb418` (nicht gelistet, ohne Handarbeit veröffentlicht, Intro-Nachweise und verschobene Kapitelmarken in der Beschreibung); alte Fassung `oi6SvnzPKrM` gelöscht. Hinweis: für erzwungenes Neu-Veröffentlichen gibt es keinen CLI-Weg, der den Status zurücksetzt |
 | 2026-12-09 | Betreiber: bei 1080p bleiben (`05df025`, Schalter `render.output_resolution` bleibt im Code, in keinem Profil gesetzt); die 7 Testvideos auf dem Kanal gelöscht |

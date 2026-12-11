@@ -416,26 +416,20 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 ## Nächste Schritte
 
-1. **Agent:** Prüfen, ob die lokale Aufnahme wieder durchkommt (08.12. früh: Sidecar
-   `completion_verified`, Folge aus `local_recorder` statt YouTube), an derselben Folge
-   Videokapitel und eigenes Vorschaubild (Kanal seit 07.12. bestätigt), und das Log
-   `data/logs/heygen-credits.log` nach dem ersten Cron-Lauf (08.12. 12:30).
-2. **Du:** Testmail an `info@almanya24.de` schicken (muss in Gmail ankommen, notfalls im Spam).
-3. **Agent:** Folge 09.12. nach dem Render ansehen – erste mit 3D-Intro (Datum, Musiknachlauf,
-   Bildnachweise in der YouTube-Beschreibung) und ohne Raumton-Rauschen; prüfen, dass sie im
-   Studio wirklich „nicht gelistet“ ist (`yt-dlp --print "%(availability)s"`);
-   Avatar-IV-Vergleichsclip (vormittags).
-   Folgepunkte Studio-Upload (QA): Grund im Indeterminate-Fehlertext mitgeben und je Runde
-   loggen, Schrittwechsel per `wait_for` statt fester Pause (Veröffentlichung wird seit
-   `d228482` per Teilen-Dialog bestätigt).
-4. **Du:** Die Folge 05.12. steht zweimal auf dem Kanal (`UcsyGysRYbs`, `f5WcYBL6rko`,
+1. **Du:** Testmail an `info@almanya24.de` schicken (muss in Gmail ankommen, notfalls im Spam).
+2. **Du:** Die Folge 05.12. steht zweimal auf dem Kanal (`UcsyGysRYbs`, `f5WcYBL6rko`,
    beide nicht gelistet) – eine davon löschen?
-   Vorbestehend rot (auch auf `a210204`): `tests/test_video_enhancements.py`
-   `test_all_enhancements_together` und `test_the_news_profile_shows_still_pictures`.
-5. **Agent:** Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte nach Übergabe
-   vs. LED-Wand) und Empfehlung.
-6. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
-7. **Du:** E5 – nach 7 fehlerfreien Tagen den Dashboard-Schalter „YouTube" auf „Öffentlich".
+3. **Agent:** Pünktlichkeit – 09.12. und 10.12. erst gegen 22:15 online (Ziel M4: vor 21:30);
+   Engpass je Stufe aus den PipelineRun-Zeiten bestimmen und den größten Block angehen.
+4. **Agent:** anchorgen nach vorübergehendem HeyGen-Fehler automatisch wiederholen (M3).
+5. **Agent:** Avatar-IV-Vergleichsclip (vormittags, wenige Credits) und Empfehlung;
+   Wetter in Avatar-Folgen – Vergleichsrender (Vollbild-Wetterkarte vs. LED-Wand).
+6. **Agent:** Kleinkram – Studio-Upload: Grund im Indeterminate-Fehlertext und Log je
+   Runde; vorbestehend rote Tests `tests/test_video_enhancements.py`
+   (`test_all_enhancements_together`, `test_the_news_profile_shows_still_pictures`).
+7. **Du:** Die früher im Chat sichtbaren API-Schlüssel erneuern.
+8. **Du:** E5 – nach 7 fehlerfreien Tagen (bisher 09.12. und 10.12.) den Dashboard-Schalter
+   „YouTube" auf „Öffentlich".
 
 ## Einordnung älterer Pläne
 
@@ -450,6 +444,7 @@ Hand geht weiterhin: `git merge --ff-only roadmap`, dann `git push` und
 
 | Datum | Eintrag |
 |---|---|
+| 2026-12-11 | Geprüft: 09.12. und 10.12. kamen über die lokale Aufnahme, liefen ohne Eingriff durch und sind nicht gelistet online (`O2ztltKXAMs`, `LT5U1wvdCkc`), beide mit 3D-Intro, 6 Bildnachweisen und ohne Raumton (Pausen −70/−73 dBFS); HeyGen-Guthaben-Log läuft (852 Credits); online jeweils erst ~22:15 |
 | 2026-12-09 | Folge 08.12. auf Betreiberwunsch neu erzeugt (GitHub-Render, keine neuen TTS-/HeyGen-Kosten): 3D-Intro mit Datum, ohne Raumton (Pausen −76,8 statt −59,9 dBFS), 8:04. Unter Pipeline-Sperre PUBLISHED→APPROVED und `publish --force`: neu `DqXrR5Fb418` (nicht gelistet, ohne Handarbeit veröffentlicht, Intro-Nachweise und verschobene Kapitelmarken in der Beschreibung); alte Fassung `oi6SvnzPKrM` gelöscht. Hinweis: für erzwungenes Neu-Veröffentlichen gibt es keinen CLI-Weg, der den Status zurücksetzt |
 | 2026-12-09 | Betreiber: bei 1080p bleiben (`05df025`, Schalter `render.output_resolution` bleibt im Code, in keinem Profil gesetzt); die 7 Testvideos auf dem Kanal gelöscht |
 | 2026-12-09 | Test-Uploads: 9e6a629 reichte nicht – Studio zeigt beim Speichern während der YouTube-Vorabprüfung eine Warnung, deren Wegklicken einen privaten Entwurf hinterließ (eigentliche Ursache 03./07./08.12.). Fix `d228482`: „OK“, warten, erneut speichern bis „Video ist veröffentlicht“; per echtem Upload belegt. 1440p-Vergleich: 1080p-Wiedergabe kaum besser, nur zusätzliche 1440p-Stufe |

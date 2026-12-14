@@ -27,6 +27,7 @@ from btcedu.core.remote_stutter import (  # noqa: E402
     JOB_PREFIX,
     READY_ASSET,
     VERDICT_PREFIX,
+    asset_uploaded,
     verdict_to_dict,
 )
 from btcedu.services.github_actions_service import (  # noqa: E402
@@ -90,7 +91,12 @@ def serve(
             for asset in assets:
                 name = asset.get("name") or ""
                 answered = f"{VERDICT_PREFIX}{name[len(JOB_PREFIX) :]}" in names
-                if name.startswith(JOB_PREFIX) and name not in seen and not answered:
+                if (
+                    name.startswith(JOB_PREFIX)
+                    and name not in seen
+                    and not answered
+                    and asset_uploaded(asset)
+                ):
                     seen.add(name)
                     last_job = clock()
                     running.append(pool.submit(check_job, client, release_id, model, asset))

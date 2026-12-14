@@ -37,6 +37,11 @@ READY_ASSET = "ready.json"
 FAILED_ASSET = "failed.json"
 
 
+def asset_uploaded(asset: dict) -> bool:
+    # GitHub lists an asset as "starter" while it is still uploading; fetching it then 404s.
+    return asset.get("state", "uploaded") == "uploaded"
+
+
 def verdict_to_dict(verdict: StutterVerdict, seconds: float) -> dict:
     return {
         "stuttered": verdict.stuttered,
@@ -233,7 +238,7 @@ class RemoteStutterChecker:
             if READY_ASSET in by_name:
                 self._ready.set()
             for name, asset in by_name.items():
-                if name.startswith(VERDICT_PREFIX):
+                if name.startswith(VERDICT_PREFIX) and asset_uploaded(asset):
                     self._collect(name[len(VERDICT_PREFIX) : -len(".json")], asset, by_name)
 
     def _collect(self, job_id: str, asset: dict, by_name: dict) -> None:

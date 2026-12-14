@@ -34,7 +34,14 @@ MAX_REQUEST_TIMEOUT_SECONDS = 600.0
 MIN_POLL_TIMEOUT_SECONDS = 60.0
 MAX_POLL_TIMEOUT_SECONDS = 3 * 60 * 60
 
-VALID_ENGINES = {"avatar_iii", "avatar_iv", "avatar_v"}
+VALID_ENGINES = {
+    "avatar_iii",
+    "avatar_iv",
+    "avatar_v",
+    "avatar_6_pro",
+    "avatar_6_standard",
+    "avatar_6_lipsync",
+}
 VALID_STUDIO_MODES = {"composite", "baked"}
 VALID_ROTATION_STRATEGIES = {"least_recently_used", "fixed"}
 
@@ -48,6 +55,8 @@ class PresenterLook:
     active: bool = False
     #: The same outfit filmed from the second (side) camera, as its own template.
     side_look_id: str = ""
+    #: Higher-tier template for featured scenes (opening/closing), same outfit.
+    featured_look_id: str = ""
 
     @property
     def is_placeholder(self) -> bool:
@@ -135,6 +144,10 @@ class AnchorConfig:
     batch_max_seconds: float = 300.0
     #: Scene templates shot from the side camera when the look has one.
     side_templates: tuple[str, ...] = ()
+    #: Scene templates ordered with the look's ``featured_look_id`` and ``featured_engine``.
+    featured_templates: tuple[str, ...] = ()
+    featured_engine: str = ""
+    featured_cost_per_second_usd: float | None = None
 
     @property
     def active_looks(self) -> tuple[PresenterLook, ...]:
@@ -190,6 +203,7 @@ def parse_looks(raw) -> tuple[PresenterLook, ...]:
                 avatar_look_id=look_id,
                 active=_as_bool(entry.get("active"), default=False),
                 side_look_id=str(entry.get("side_look_id") or "").strip(),
+                featured_look_id=str(entry.get("featured_look_id") or "").strip(),
             )
         )
 
@@ -362,6 +376,14 @@ def _resolve_heygen(profile_config: dict, settings: Settings, max_cost_usd: floa
     if output_format not in {"mp4", "webm"}:
         raise ValueError("HeyGen output_format must be 'mp4' or 'webm'")
 
+    featured_engine = str(profile_config.get("featured_engine") or "").strip().lower()
+    if featured_engine and featured_engine not in VALID_ENGINES:
+        raise ValueError(f"Unsupported HeyGen featured_engine: {featured_engine!r}")
+    raw_featured_cost = profile_config.get("featured_cost_per_second_usd")
+    featured_cost = float(raw_featured_cost) if raw_featured_cost is not None else None
+    if featured_cost is not None and featured_cost <= 0:
+        raise ValueError("HeyGen featured_cost_per_second_usd must be greater than zero")
+
     studio_mode = str(profile_config.get("studio_mode") or "baked").strip().lower()
     if studio_mode not in VALID_STUDIO_MODES:
         raise ValueError(f"Unsupported anchor studio_mode: {studio_mode!r}")
@@ -384,6 +406,13 @@ def _resolve_heygen(profile_config: dict, settings: Settings, max_cost_usd: floa
     submit_via = str(profile_config.get("submit_via") or "api").strip().lower()
     if submit_via not in {"api", "web"}:
         raise ValueError(f"Unsupported HeyGen submit_via: {submit_via!r}")
+    if submit_via != "web":
+        if engine.startswith("avatar_6_"):
+            raise ValueError(f"HeyGen engine {engine!r} requires submit_via='web'")
+        if featured_engine.startswith("avatar_6_"):
+            raise ValueError(
+                f"HeyGen featured_engine {featured_engine!r} requires submit_via='web'"
+            )
 
     max_concurrent_jobs = _positive_int(
         profile_config.get("max_concurrent_jobs", 1), "max_concurrent_jobs"
@@ -455,4 +484,9 @@ def _resolve_heygen(profile_config: dict, settings: Settings, max_cost_usd: floa
             profile_config.get("batch_max_seconds", 300.0), "batch_max_seconds", 30.0, 1800.0
         ),
         side_templates=tuple(str(t) for t in (profile_config.get("side_templates") or [])),
+        featured_templates=tuple(
+            str(t) for t in (profile_config.get("featured_templates") or [])
+        ),
+        featured_engine=featured_engine,
+        featured_cost_per_second_usd=featured_cost,
     )

@@ -26,9 +26,18 @@ logger = logging.getLogger(__name__)
 
 APP = "https://app.heygen.com"
 _DRAFT_ID = re.compile(r"/create-v4/([0-9a-f]{32})")
-_ENGINE_LABELS = {"avatar_iii": "Avatar III", "avatar_iv": "Avatar IV", "avatar_v": "Avatar V"}
+_ENGINE_LABELS = {
+    "avatar_iii": "Avatar III",
+    "avatar_iv": "Avatar IV",
+    "avatar_v": "Avatar V",
+    "avatar_6_pro": "Pro",
+    "avatar_6_standard": "Standard",
+    "avatar_6_lipsync": "Lippensynchronisation",
+}
 _FILE_ASSET = "file:"
-_ENGINE_LABEL = re.compile(r"^\s*Avatar (III|IV|V)\s*$")
+_ENGINE_LABEL = re.compile(
+    r"^\s*(?:Avatar (?:III|IV|V)|Pro|Standard|Lippensynchronisation)\s*$"
+)
 _FORMAT_LABELS = {"mp4": "MP4", "webm": "WebM (transparenter Hintergrund)"}
 
 
@@ -39,6 +48,8 @@ def _button(page, name: str):
 
 class HeyGenWebService(HeyGenService):
     """HeyGen avatar clips: ordered in the web app, collected through the API."""
+
+    _VALID_ENGINES: frozenset[str] = frozenset(_ENGINE_LABELS)
 
     def __init__(
         self,
@@ -179,10 +190,10 @@ class HeyGenWebService(HeyGenService):
                     step = "check template"
                     page.get_by_text("Avatar & Stimme").first.wait_for()
                     engine = _ENGINE_LABELS.get(self.engine, "")
-                    shown = page.locator("button").filter(has_text=_ENGINE_LABEL).first
+                    shown = page.locator("button:visible").filter(has_text=_ENGINE_LABEL).last
                     shown.wait_for()
-                    if engine and shown.inner_text().strip() != engine:
-                        raise RuntimeError(f"template is not set to {engine}")
+                    if not engine or shown.inner_text().strip() != engine:
+                        raise RuntimeError(f"template is not set to {engine or self.engine}")
 
                     step = "replace audio"
                     remove = _button(page, "Audio löschen")
@@ -192,6 +203,8 @@ class HeyGenWebService(HeyGenService):
                     # The editor ignores clicks until it has finished loading; removing
                     # the template's audio asks to discard the rendered preview first.
                     for _ in range(12):
+                        if not remove.count():
+                            break
                         remove.evaluate("button => button.click()")
                         page.wait_for_timeout(2500)
                         if confirm.count() and confirm.is_visible():

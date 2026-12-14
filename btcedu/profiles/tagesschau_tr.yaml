@@ -259,10 +259,11 @@ stage_config:
     # and lip-syncs the configured presenter look. The feature flag remains
     # ANCHOR_ENABLED=false by default, so this routing is opt-in at deployment.
     provider: heygen
-    # Avatar III, deliberately. Omitting `engine` makes HeyGen default to
-    # Avatar IV, so this line is what selects the engine, not a leftover.
-    engine: avatar_iii
-    # HeyGen's licensed stock presenter (Shirley), not a twin of a real person:
+    # Avatar 6 web modes: middle scenes use Lippensynchronisation (~1 credit/15 s),
+    # opening and closing use Standard (~5 credits/15 s) via featured_templates.
+    engine: avatar_6_lipsync
+    featured_engine: avatar_6_standard
+    # HeyGen's licensed stock presenter (Martina), not a twin of a real person:
     # no personal consent is needed, the AI disclosure still is.
     avatar_type: studio_avatar
     # Clips are ordered in the HeyGen web app (Pro plan credits) rather than
@@ -280,6 +281,8 @@ stage_config:
     # The presenter's return after a report cuts to the side camera, like the
     # tagesschau's second camera; needs a look with `side_look_id`.
     side_templates: [studio_anchor_return]
+    # Opening and closing use the higher-tier Standard template (`featured_look_id`).
+    featured_templates: [studio_opening_wide, studio_closing]
     resolution: 1080p
     # A fixed frame, not `auto`: the presenter is composited into a studio of
     # known geometry, so the clip must not come back in the source's ratio.
@@ -293,8 +296,9 @@ stage_config:
     # Web ordering: Pro plan 49 USD / 1,000 credits; Avatar III used 1 credit
     # for 8 s and 2 credits for 30 s (measured 2026-12-01), so ~1 credit per 15 s.
     cost_per_second_usd: 0.0033
-    cost_source: "HeyGen Pro web plan, 49 USD per 1,000 credits; Avatar III ~1 credit per 15 s"
-    cost_checked_on: "2026-12-01"
+    featured_cost_per_second_usd: 0.0163
+    cost_source: "HeyGen Pro web plan, 49 USD per 1,000 credits; Avatar 6 Lipsync ~1 credit/15 s, Standard ~5 credits/15 s"
+    cost_checked_on: "2026-12-14"
     # Hard stage budget. At 0.0167 USD/s this allows roughly seven minutes of
     # presenter, against the 150-200 s a normal bulletin needs — a net for
     # runaway episodes, not an everyday brake.
@@ -332,10 +336,11 @@ stage_config:
     # spends the least recently used one first.
     looks:
       - name: look_01
-        # Template videos "TEMPLATE Shirley Suit Front/Side": filmed studio avatar,
-        # standing, Avatar III, transparent WebM.
-        avatar_look_id: "85355ebbdb8f43dd9cbe97bc0697fbcc"
-        side_look_id: "bb920e4110ee42d996c870e5db754854"
+        # Martina Office Front/Side templates (Avatar 6, transparent WebM):
+        # front & side in Lippensynchronisation (1 credit/15 s), featured in Standard (5 credits/15 s).
+        avatar_look_id: "75542dd3be5a47ad810bd1d529dbaec9"
+        side_look_id: "d3e66a8ca9f64b86ab41f8a2020dd509"
+        featured_look_id: "ecdc976d3d7d4107bceb287e4f9bd72e"
         active: true
     studio:
       # Versioned studio plate, display zone geometry and foreground layers.

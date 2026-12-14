@@ -318,7 +318,7 @@ def _default_scenes() -> list[Scene]:
 def _run(session, settings, service, force=False):
     with patch(
         "btcedu.core.anchor_generator._create_anchor_service",
-        side_effect=lambda config, s, anchor_dir, avatar_id=None: (
+        side_effect=lambda config, s, anchor_dir, avatar_id=None, **_kw: (
             setattr(service, "anchor_dir", Path(anchor_dir)),
             setattr(service, "avatar_id", avatar_id or config.avatar_id),
             service,
@@ -889,6 +889,75 @@ class TestBatchOrders:
 
         assert service.submissions == ["batch_00"]
 
+    def test_featured_templates_batch_with_own_template_engine_and_cost(
+        self, session, settings, episode
+    ):
+        from btcedu.core import anchor_generator
+        from btcedu.core.anchor_config import PresenterLook
+        from btcedu.core.scene_planner import (
+            TEMPLATE_ANCHOR,
+            TEMPLATE_ANCHOR_RETURN,
+            TEMPLATE_CLOSING,
+            TEMPLATE_OPENING,
+        )
+
+        feat_id = "e" * 32
+        side_id = "f" * 32
+        scenes = [
+            _scene("sc_open", "ch_01", 0, ROLE_ANCHOR, [0], template=TEMPLATE_OPENING),
+            _scene("sc_mid", "ch_02", 1, ROLE_ANCHOR, [0], template=TEMPLATE_ANCHOR),
+            _scene("sc_ret", "ch_02", 2, ROLE_ANCHOR, [1], template=TEMPLATE_ANCHOR_RETURN),
+            _scene("sc_close", "ch_03", 3, ROLE_ANCHOR, [0], template=TEMPLATE_CLOSING),
+        ]
+        self._episode(settings, scenes)
+        service = FakeAnchorService(Path(settings.outputs_dir), LOOK_ID)
+        look = PresenterLook(
+            "look_01", LOOK_ID, active=True, side_look_id=side_id, featured_look_id=feat_id
+        )
+        created: list[tuple[str | None, str | None, float | None]] = []
+
+        def _mk(config, s, anchor_dir, avatar_id=None, engine=None, cost_per_second_usd=None):
+            created.append((avatar_id, engine, cost_per_second_usd))
+            service.anchor_dir = Path(anchor_dir)
+            service.avatar_id = avatar_id or config.avatar_id
+            return service
+
+        with patch.object(anchor_generator, "_create_anchor_service", side_effect=_mk):
+            original = anchor_generator._resolve_anchor_config
+            with patch.object(
+                anchor_generator,
+                "_resolve_anchor_config",
+                side_effect=lambda ep, s: replace(
+                    original(ep, s),
+                    batch_orders=True,
+                    engine="avatar_6_lipsync",
+                    featured_engine="avatar_6_standard",
+                    featured_templates=(TEMPLATE_OPENING, TEMPLATE_CLOSING),
+                    side_templates=(TEMPLATE_ANCHOR_RETURN,),
+                    cost_per_second_usd=0.0033,
+                    featured_cost_per_second_usd=0.0163,
+                    looks=(look,),
+                ),
+            ):
+                generate_anchors(session, EPISODE_ID, settings)
+
+        assert service.submissions == ["batch_00", "batch_featured_00", "batch_side_00"]
+        assert (LOOK_ID, "avatar_6_lipsync", 0.0033) in created
+        assert (feat_id, "avatar_6_standard", 0.0163) in created
+        assert (side_id, "avatar_6_lipsync", 0.0033) in created
+        by_id = {e["scene_id"]: e for e in _manifest(settings)["scenes"]}
+        assert by_id["sc_open"]["video_path"].endswith("batch_featured_00.webm")
+        assert by_id["sc_close"]["video_path"].endswith("batch_featured_00.webm")
+        assert by_id["sc_open"]["camera_angle"] == "front"
+        assert by_id["sc_mid"]["video_path"].endswith("batch_00.webm")
+        assert by_id["sc_ret"]["video_path"].endswith("batch_side_00.webm")
+        assert by_id["sc_ret"]["camera_angle"] == "side"
+        jobs = {j.scene_id: j for j in episode_jobs(session, EPISODE_ID)}
+        assert jobs["batch_featured_00"].engine == "avatar_6_standard"
+        assert jobs["batch_featured_00"].avatar_look_id == feat_id
+        assert jobs["batch_00"].engine == "avatar_6_lipsync"
+        assert jobs["batch_side_00"].engine == "avatar_6_lipsync"
+
     def test_a_rerun_buys_nothing(self, session, settings, episode):
         self._episode(settings, _default_scenes())
         service = FakeAnchorService(Path(settings.outputs_dir), LOOK_ID)
@@ -972,3 +1041,4 @@ class TestAiDisclosureInTheManifest:
         rights = SimpleNamespace(record_file="", ai_disclosure_required=True)
 
         assert _ai_disclosure(SimpleNamespace(rights=rights)) == {"required": True, "text": ""}
+

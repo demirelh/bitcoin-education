@@ -310,6 +310,7 @@ class HeyGenService:
     """
 
     provider = "heygen"
+    _VALID_ENGINES: frozenset[str] = frozenset({"avatar_iii", "avatar_iv", "avatar_v"})
 
     def __init__(
         self,
@@ -331,7 +332,7 @@ class HeyGenService:
             raise ValueError("HeyGen anchor provider requires HEYGEN_AVATAR_ID")
 
         engine = engine.strip().lower()
-        if engine not in {"avatar_iii", "avatar_iv", "avatar_v"}:
+        if engine not in self._VALID_ENGINES:
             raise ValueError(f"Unsupported HeyGen engine: {engine!r}")
         output_format = output_format.strip().lower()
         if output_format not in {"mp4", "webm"}:

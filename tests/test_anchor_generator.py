@@ -413,7 +413,7 @@ class TestHeyGenProfileIntegration:
         config = _resolve_anchor_config(episode, settings)
 
         assert config.provider == "heygen"
-        assert config.engine == "avatar_iii"
+        assert config.engine == "avatar_6_lipsync"
         assert config.avatar_type == "studio_avatar"
         assert config.submit_via == "web"
         assert config.output_format == "webm"
@@ -437,7 +437,7 @@ class TestHeyGenProfileIntegration:
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
         segment = manifest["segments"][0]
         assert manifest["anchor_provider"] == "heygen"
-        assert manifest["engine"] == "avatar_iii"
+        assert manifest["engine"] == "avatar_6_lipsync"
         assert manifest["output_format"] == "webm"
         assert manifest["cost_per_second_usd"] == 0.0033
         assert manifest["max_cost_usd"] == 7.0

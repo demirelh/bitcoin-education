@@ -258,7 +258,7 @@ class TestWhenTheGateApplies:
         state = collect_state(session, EPISODE_ID, settings)
         assert state.enabled is True
         assert state.provider == "heygen"
-        assert state.engine == "avatar_iii"
+        assert state.engine == "avatar_6_lipsync"
 
     def test_inactive_when_the_deployment_has_avatars_off(self, session, settings, episode):
         settings.anchor_enabled = False

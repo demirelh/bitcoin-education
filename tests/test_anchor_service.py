@@ -371,3 +371,28 @@ class TestAnchorResponse:
             provider_job_id="talk_123",
         )
         assert response.did_talk_id == "talk_123"
+
+
+def test_web_service_accepts_avatar_6_modes(tmp_path):
+    from btcedu.services.heygen_web_service import HeyGenWebService
+
+    tpl = "75542dd3be5a47ad810bd1d529dbaec9"
+    for mode in ("avatar_6_lipsync", "avatar_6_standard", "avatar_6_pro"):
+        svc = HeyGenWebService(
+            api_key="k",
+            output_dir=str(tmp_path),
+            template_video_id=tpl,
+            profile_dir=str(tmp_path),
+            engine=mode,
+            output_format="webm",
+            cost_per_second_usd=0.0033,
+        )
+        assert svc.engine == mode
+    with pytest.raises(ValueError, match="Unsupported HeyGen engine"):
+        HeyGenService(
+            api_key="k",
+            output_dir=str(tmp_path),
+            avatar_id=tpl,
+            engine="avatar_6_lipsync",
+            cost_per_second_usd=0.0033,
+        )

@@ -25,7 +25,10 @@ class TestAlmanya24Profile:
 
         # Avatar IV is HeyGen's default when `engine` is omitted, so this must
         # be an explicit, asserted choice rather than an inherited one.
-        assert config.engine == "avatar_iii"
+        assert config.engine == "avatar_6_lipsync"
+        assert config.featured_engine == "avatar_6_standard"
+        assert config.featured_templates == ("studio_opening_wide", "studio_closing")
+        assert config.featured_cost_per_second_usd == 0.0163
         assert config.provider == "heygen"
         assert config.avatar_type == "studio_avatar"
 
@@ -74,8 +77,9 @@ class TestAlmanya24Profile:
 
         assert len(config.looks) == 1
         assert [look.avatar_look_id for look in config.active_looks] == [
-            "85355ebbdb8f43dd9cbe97bc0697fbcc"
+            "75542dd3be5a47ad810bd1d529dbaec9"
         ]
+        assert config.active_looks[0].featured_look_id == "ecdc976d3d7d4107bceb287e4f9bd72e"
         assert all(look.is_placeholder for look in config.looks[1:])
 
     def test_rights_start_unproven_and_disclosure_required(self, settings):
@@ -298,5 +302,27 @@ def test_the_tagesschau_look_has_a_side_camera_for_the_return():
 
     looks = parse_looks(raw.get("looks"))
     active = [look for look in looks if look.active]
-    assert active[0].side_look_id == "bb920e4110ee42d996c870e5db754854"
+    assert active[0].side_look_id == "d3e66a8ca9f64b86ab41f8a2020dd509"
     assert raw.get("side_templates") == ["studio_anchor_return"]
+
+
+def test_avatar_6_modes_require_web_submission(settings):
+    from btcedu.core.anchor_config import _resolve_heygen
+
+    with pytest.raises(ValueError, match="submit_via"):
+        _resolve_heygen(
+            {"engine": "avatar_6_lipsync", "cost_per_second_usd": 0.0033, "submit_via": "api"},
+            settings,
+            max_cost_usd=7.0,
+        )
+    with pytest.raises(ValueError, match="submit_via"):
+        _resolve_heygen(
+            {
+                "engine": "avatar_iii",
+                "featured_engine": "avatar_6_standard",
+                "cost_per_second_usd": 0.0033,
+                "submit_via": "api",
+            },
+            settings,
+            max_cost_usd=7.0,
+        )

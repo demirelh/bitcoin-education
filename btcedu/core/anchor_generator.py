@@ -33,7 +33,14 @@ logger = logging.getLogger(__name__)
 
 
 CAMERA_FRONT = "front"
+CAMERA_FEATURED = "featured"
 CAMERA_SIDE = "side"
+_CAMERA_ORDER = (CAMERA_FRONT, CAMERA_FEATURED, CAMERA_SIDE)
+_BATCH_PREFIX = {
+    CAMERA_FRONT: "batch",
+    CAMERA_FEATURED: "batch_featured",
+    CAMERA_SIDE: "batch_side",
+}
 
 
 def _utcnow() -> datetime:
@@ -926,14 +933,16 @@ def _generate_anchors_from_plan(
     _refuse_if_overridden(session, episode_id)
 
     look_id = _resolve_look(session, episode_id, config, plan, settings.outputs_dir)
-    side_look_id = next(
-        (look.side_look_id for look in config.looks if look.avatar_look_id == look_id), ""
-    )
+    chosen_look = next((look for look in config.looks if look.avatar_look_id == look_id), None)
+    side_look_id = chosen_look.side_look_id if chosen_look else ""
+    featured_look_id = chosen_look.featured_look_id if chosen_look else ""
     if not settings.dry_run:
         units = _with_lead_in(units, config, outputs_dir, anchor_dir)
     camera_of = {
         unit.clip_id: (
-            CAMERA_SIDE
+            CAMERA_FEATURED
+            if featured_look_id and unit.template_id in config.featured_templates
+            else CAMERA_SIDE
             if side_look_id and unit.template_id in config.side_templates
             else CAMERA_FRONT
         )
@@ -942,7 +951,7 @@ def _generate_anchors_from_plan(
     batch_slots: dict[str, list[_BatchSlot]] = {}
     if config.batch_orders and not settings.dry_run:
         batched: list[_AnchorUnit] = []
-        for camera in (CAMERA_FRONT, CAMERA_SIDE):
+        for camera in _CAMERA_ORDER:
             group = [unit for unit in units if camera_of[unit.clip_id] == camera]
             if not group:
                 continue
@@ -952,13 +961,31 @@ def _generate_anchors_from_plan(
                 outputs_dir,
                 anchor_dir,
                 config.batch_max_seconds,
-                prefix="batch" if camera == CAMERA_FRONT else "batch_side",
+                prefix=_BATCH_PREFIX[camera],
             )
             batched += group_units
             batch_slots.update(group_slots)
             camera_of.update({unit.clip_id: camera for unit in group_units})
         units = batched
-    template_of = {CAMERA_FRONT: look_id, CAMERA_SIDE: side_look_id}
+    template_of = {
+        CAMERA_FRONT: look_id,
+        CAMERA_FEATURED: featured_look_id,
+        CAMERA_SIDE: side_look_id,
+    }
+    engine_of = {
+        CAMERA_FRONT: config.engine,
+        CAMERA_FEATURED: config.featured_engine or config.engine,
+        CAMERA_SIDE: config.engine,
+    }
+    cost_of = {
+        CAMERA_FRONT: config.cost_per_second_usd,
+        CAMERA_FEATURED: (
+            config.featured_cost_per_second_usd
+            if config.featured_cost_per_second_usd is not None
+            else config.cost_per_second_usd
+        ),
+        CAMERA_SIDE: config.cost_per_second_usd,
+    }
     # A confirmed regeneration is the only thing that makes an already paid
     # scene different work; it changes the content hash rather than sneaking
     # a second job past the ledger's uniqueness rule.
@@ -974,8 +1001,15 @@ def _generate_anchors_from_plan(
     anchor_dir.mkdir(parents=True, exist_ok=True)
     # One service per camera: a web order clones exactly one template.
     services = {
-        camera: _create_anchor_service(config, settings, anchor_dir, avatar_id=template_of[camera])
-        for camera in (CAMERA_FRONT, CAMERA_SIDE)
+        camera: _create_anchor_service(
+            config,
+            settings,
+            anchor_dir,
+            avatar_id=template_of[camera],
+            engine=engine_of[camera],
+            cost_per_second_usd=cost_of[camera],
+        )
+        for camera in _CAMERA_ORDER
         if any(camera_of[unit.clip_id] == camera for unit in units)
     }
     service = services.get(CAMERA_FRONT) or next(iter(services.values()))
@@ -987,7 +1021,7 @@ def _generate_anchors_from_plan(
             audio_hash=unit.audio_hash,
             avatar_look_id=template_of[camera_of[unit.clip_id]],
             provider=config.provider,
-            engine=config.engine,
+            engine=engine_of[camera_of[unit.clip_id]],
             output_format=config.output_format,
             resolution=config.resolution,
             aspect_ratio=config.aspect_ratio,
@@ -1061,7 +1095,9 @@ def _generate_anchors_from_plan(
         for unit in units:
             existing = get_job(session, episode_id, unit.clip_id, hashes[unit.clip_id])
             if existing is None or existing.status == AvatarJobStatus.FAILED.value:
-                planned_new += service.estimate_cost(unit.expected_duration_seconds)
+                planned_new += services[camera_of[unit.clip_id]].estimate_cost(
+                    unit.expected_duration_seconds
+                )
         _ensure_anchor_budget(
             session,
             episode_id,
@@ -1130,7 +1166,7 @@ def _generate_anchors_from_plan(
                     episode_id=episode_id,
                     requests=scene_requests,
                     provider=config.provider,
-                    engine=config.engine,
+                    engine=engine_of[camera],
                     look_id=template_of[camera],
                     output_format=config.output_format,
                     outputs_dir=outputs_dir,
@@ -1143,7 +1179,7 @@ def _generate_anchors_from_plan(
                 session,
                 episode_id=episode_id,
                 provider=config.provider,
-                engine=config.engine,
+                engine=engine_of[camera],
                 look_id=template_of[camera],
                 output_format=config.output_format,
                 service=camera_service,
@@ -1200,7 +1236,9 @@ def _generate_anchors_from_plan(
                         file_sha256=outcome.file_sha256,
                         clip_offset_seconds=slot.offset_seconds,
                         clip_duration_seconds=slot.duration_seconds,
-                        camera_angle=camera_of[unit.clip_id],
+                        camera_angle=(
+                            CAMERA_SIDE if camera_of[unit.clip_id] == CAMERA_SIDE else CAMERA_FRONT
+                        ),
                     )
                     for slot in slots
                 )
@@ -1227,7 +1265,9 @@ def _generate_anchors_from_plan(
                         output_format=outcome.output_format,
                         mime_type=outcome.mime_type,
                         file_sha256=outcome.file_sha256,
-                        camera_angle=camera_of[unit.clip_id],
+                        camera_angle=(
+                            CAMERA_SIDE if camera_of[unit.clip_id] == CAMERA_SIDE else CAMERA_FRONT
+                        ),
                     )
                 )
             if outcome.action == "reuse":
@@ -1244,7 +1284,7 @@ def _generate_anchors_from_plan(
                     meta={
                         "provider": config.provider,
                         "provider_job_id": outcome.provider_job_id,
-                        "engine": config.engine,
+                        "engine": engine_of[camera_of[unit.clip_id]],
                         "scene_id": unit.scene_id,
                         "avatar_look_id": look_id,
                     },
@@ -1653,19 +1693,25 @@ def _create_anchor_service(
     settings: Settings,
     anchor_dir: Path,
     avatar_id: str | None = None,
+    engine: str | None = None,
+    cost_per_second_usd: float | None = None,
 ):
     """Instantiate the configured provider without leaking provider logic upward.
 
     ``avatar_id`` overrides the profile default with the look this episode was
     permanently assigned, so every clip of one bulletin wears one outfit.
     """
+    effective_engine = engine or config.engine
+    effective_cost = (
+        cost_per_second_usd if cost_per_second_usd is not None else config.cost_per_second_usd
+    )
     if settings.dry_run:
         from btcedu.services.anchor_service import DryRunAnchorService
 
         return DryRunAnchorService(
             output_dir=str(anchor_dir),
             provider=config.provider,
-            engine=config.engine,
+            engine=effective_engine,
             output_format=config.output_format,
         )
 
@@ -1687,12 +1733,12 @@ def _create_anchor_service(
             template_video_id=avatar_id or config.avatar_id,
             profile_dir=settings.heygen_web_profile_dir,
             chromium_path=settings.youtube_studio_chromium,
-            engine=config.engine,
+            engine=effective_engine,
             avatar_type=config.avatar_type,
             output_format=config.output_format,
             resolution=config.resolution,
             aspect_ratio=config.aspect_ratio,
-            cost_per_second_usd=config.cost_per_second_usd,
+            cost_per_second_usd=effective_cost,
             request_timeout_seconds=config.request_timeout_seconds,
             poll_interval_seconds=config.poll_interval_seconds,
         )
@@ -1704,12 +1750,12 @@ def _create_anchor_service(
             api_key=settings.heygen_api_key,
             output_dir=str(anchor_dir),
             avatar_id=avatar_id or config.avatar_id,
-            engine=config.engine,
+            engine=effective_engine,
             avatar_type=config.avatar_type,
             output_format=config.output_format,
             resolution=config.resolution,
             aspect_ratio=config.aspect_ratio,
-            cost_per_second_usd=config.cost_per_second_usd,
+            cost_per_second_usd=effective_cost,
             request_timeout_seconds=config.request_timeout_seconds,
             poll_interval_seconds=config.poll_interval_seconds,
         )

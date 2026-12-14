@@ -204,14 +204,21 @@ def _check_configuration(report: ReadinessReport, profile: str, settings: Settin
         detail=f"Anchor provider is {config.provider!r}",
         remedy="ALMANYA24 requires provider: heygen",
     )
+    def _engine_ok(eng: str) -> bool:
+        return eng == "avatar_iii" or (config.submit_via == "web" and eng.startswith("avatar_6_"))
+
+    featured_ok = not config.featured_engine or _engine_ok(config.featured_engine)
     report.add(
         "config.engine",
         AREA_CONFIGURATION,
-        ok=config.engine == "avatar_iii",
-        detail=f"Engine is {config.engine!r}",
+        ok=_engine_ok(config.engine) and featured_ok,
+        detail=(
+            f"Engine is {config.engine!r}"
+            + (f", featured_engine is {config.featured_engine!r}" if config.featured_engine else "")
+        ),
         remedy=(
-            "Set engine: avatar_iii explicitly. Omitting it makes HeyGen default "
-            "to Avatar IV, which is a different product at a different price."
+            "Set engine: avatar_iii (or an explicit avatar_6_* mode with submit_via: web). "
+            "Omitting it makes HeyGen default to Avatar IV at a different price."
         ),
     )
     report.add(
@@ -1047,7 +1054,11 @@ def _check_templates_online(report: ReadinessReport, client, config) -> None:
     from btcedu.services.heygen_readonly import HeyGenReadOnlyError
 
     for look in config.active_looks:
-        for camera, video_id in (("front", look.avatar_look_id), ("side", look.side_look_id)):
+        for camera, video_id in (
+            ("front", look.avatar_look_id),
+            ("featured", look.featured_look_id),
+            ("side", look.side_look_id),
+        ):
             if not video_id:
                 continue
             check_id = f"provider.template.{look.name}.{camera}"

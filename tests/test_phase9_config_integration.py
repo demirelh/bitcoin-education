@@ -40,8 +40,9 @@ def test_profile_tts_values_override_global_settings():
 
     resolved = _resolve_tts_config(episode, settings)
 
-    assert resolved["voice_id"] == "Q2IX97JeHBY3vNGzgM5s"
-    assert resolved["model"] == "eleven_multilingual_v2"
+    assert resolved["provider"] == "heygen_voice"
+    assert resolved["voice_id"] == "7b3043918c904871b28ea8784ad6a87f"
+    assert resolved["model"] == "heygen-voice-1"
     reset_registry()
 
 
@@ -209,8 +210,9 @@ def test_tagesschau_profile_operational_contract():
     assert config["adapt"]["mode"] == "conditional"
     assert config["imagegen"]["provider"] == "generative"
     assert config["imagegen"]["fallback_provider"] == "pexels"
+    assert config["tts"]["provider"] == "heygen_voice"
     assert config["tts"]["voice_id"]
-    assert config["tts"]["model"] == "eleven_multilingual_v2"
+    assert config["tts"]["model"] == "heygen-voice-1"
     assert profile.auto_publish is True
     episode = Episode(
         episode_id="ep-tagesschau-config",

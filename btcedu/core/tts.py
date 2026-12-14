@@ -135,28 +135,36 @@ class _TTSBudget:
         episode_limit: float,
         prior_episode_cost: Callable[[], float],
         runner: "_TakeRunner | None" = None,
+        cost_fn: Callable[[int], float] | None = None,
     ):
         self.tts_budget = tts_budget
         self.episode_limit = episode_limit
         self._prior_episode_cost = prior_episode_cost
         self.runner = runner
+        self._cost_fn = cost_fn
         self._lock = threading.Lock()
         self.spent = 0.0
         self.reserved = 0.0
+
+    def _cost(self, chars: int) -> float:
+        if self._cost_fn is not None:
+            return self._cost_fn(chars)
+        from btcedu.services.elevenlabs_service import _compute_cost
+
+        return _compute_cost(chars)
 
     def committed(self) -> float:
         with self._lock:
             return self.spent + self.reserved
 
     def reserve(self, sent_chars: int, chunk_chars: int) -> None:
-        from btcedu.services.elevenlabs_service import _compute_cost
         from btcedu.services.errors import ErrorCategory, PipelineError
 
         del sent_chars
         if self.runner is not None:
             self.runner.check()
         episode_total_cost = self._prior_episode_cost()
-        next_cost = _compute_cost(chunk_chars)
+        next_cost = self._cost(chunk_chars)
         with self._lock:
             projected_tts = self.spent + self.reserved + next_cost
             if projected_tts > self.tts_budget:
@@ -179,17 +187,13 @@ class _TTSBudget:
             self.reserved += next_cost
 
     def settle(self, billed_chars: int) -> None:
-        from btcedu.services.elevenlabs_service import _compute_cost
-
-        cost = _compute_cost(billed_chars)
+        cost = self._cost(billed_chars)
         with self._lock:
             self.reserved = max(0.0, self.reserved - cost)
             self.spent += cost
 
     def release(self, chars: int) -> None:
-        from btcedu.services.elevenlabs_service import _compute_cost
-
-        cost = _compute_cost(chars)
+        cost = self._cost(chars)
         with self._lock:
             self.reserved = max(0.0, self.reserved - cost)
 
@@ -395,31 +399,64 @@ def generate_tts(
             def _prior_episode_cost() -> float:
                 return _prior_snapshot
 
-        budget = _TTSBudget(
-            tts_budget,
-            float(settings.max_episode_cost_usd),
-            _prior_episode_cost,
-            runner,
-        )
+        _provider = tts_config["provider"]
+        if _provider == "heygen_voice":
+            from btcedu.services.heygen_voice_service import (
+                HeyGenVoiceService,
+                compute_heygen_tts_cost,
+            )
 
-        # Create TTS service (profile model is honoured, not the global default)
-        from btcedu.services.elevenlabs_service import ElevenLabsService
+            _auth_mode = tts_config["auth_mode"]
+            budget = _TTSBudget(
+                tts_budget,
+                float(settings.max_episode_cost_usd),
+                _prior_episode_cost,
+                runner,
+                cost_fn=lambda chars: compute_heygen_tts_cost(
+                    chars, auth_mode=_auth_mode, model=_model
+                ),
+            )
+            tts_service = HeyGenVoiceService(
+                auth_mode=_auth_mode,
+                api_key=getattr(settings, "heygen_api_key", ""),
+                cli_path=getattr(settings, "heygen_cli_path", "~/.local/bin/heygen"),
+                default_voice_id=_voice_id,
+                default_model=_model,
+                language=tts_config["language"],
+                expressiveness_boost=tts_config["expressiveness_boost"],
+                max_request_chars=tts_config["max_request_chars"],
+                before_api_call=budget.reserve,
+                after_api_call=budget.settle,
+                release_api_call=budget.release,
+                max_concurrent_requests=max_concurrent,
+            )
+        else:
+            budget = _TTSBudget(
+                tts_budget,
+                float(settings.max_episode_cost_usd),
+                _prior_episode_cost,
+                runner,
+            )
+            # Create TTS service (profile model is honoured, not the global default)
+            from btcedu.services.elevenlabs_service import ElevenLabsService
 
-        # Reserve accounts, if any are configured. Read defensively: only a
-        # real settings object exposes the resolved list.
-        _configured_keys = getattr(settings, "elevenlabs_api_keys", None)
-        _reserve_keys = list(_configured_keys)[1:] if isinstance(_configured_keys, list) else []
+            # Reserve accounts, if any are configured. Read defensively: only a
+            # real settings object exposes the resolved list.
+            _configured_keys = getattr(settings, "elevenlabs_api_keys", None)
+            _reserve_keys = (
+                list(_configured_keys)[1:] if isinstance(_configured_keys, list) else []
+            )
 
-        tts_service = ElevenLabsService(
-            api_key=settings.elevenlabs_api_key,
-            default_voice_id=_voice_id,
-            default_model=_model,
-            before_api_call=budget.reserve,
-            after_api_call=budget.settle,
-            release_api_call=budget.release,
-            fallback_api_keys=_reserve_keys,
-            max_concurrent_requests=max_concurrent,
-        )
+            tts_service = ElevenLabsService(
+                api_key=settings.elevenlabs_api_key,
+                default_voice_id=_voice_id,
+                default_model=_model,
+                before_api_call=budget.reserve,
+                after_api_call=budget.settle,
+                release_api_call=budget.release,
+                fallback_api_keys=_reserve_keys,
+                max_concurrent_requests=max_concurrent,
+            )
 
         # Opening and closing are spoken chapters, not decorative render cards.
         # Keep every story type in the normal TTS path.
@@ -652,7 +689,7 @@ def generate_tts(
             "stage": "tts",
             "episode_id": episode_id,
             "timestamp": _utcnow().isoformat(),
-            "model": "elevenlabs",
+            "model": _provider,
             "tts_model": _model,
             "voice_id": _voice_id,
             "voice_config": voice_sig,
@@ -679,7 +716,7 @@ def generate_tts(
             artifact_type="tts_audio",
             file_path=str(manifest_path.relative_to(Path(settings.outputs_dir) / episode_id)),
             prompt_hash=chapters_hash,
-            model="elevenlabs",
+            model=_provider,
             created_at=_utcnow(),
         )
         session.add(artifact)
@@ -847,7 +884,18 @@ def _resolve_tts_config(episode, settings: Settings) -> dict:
     lexicon = cfg.get("pronunciation_lexicon") or {}
     if not isinstance(lexicon, dict):
         lexicon = {}
+    provider = str(cfg.get("provider") or "elevenlabs").strip().lower()
+    if provider not in {"elevenlabs", "heygen_voice"}:
+        raise ValueError(f"Unsupported TTS provider: {provider!r}")
+    default_max_chars = 3000 if provider == "heygen_voice" else _TTS_MAX_REQUEST_CHARS
     return {
+        "provider": provider,
+        "auth_mode": str(cfg.get("auth_mode") or "oauth").strip().lower(),
+        "language": str(cfg.get("language") or "").strip().lower(),
+        "expressiveness_boost": float(cfg.get("expressiveness_boost", 0.0)),
+        "max_request_chars": _positive_int(
+            cfg.get("max_request_chars", default_max_chars), default_max_chars
+        ),
         "voice_id": cfg.get("voice_id") or settings.elevenlabs_voice_id,
         "model": cfg.get("model") or settings.elevenlabs_model,
         "stability": cfg.get("stability", settings.elevenlabs_stability),
@@ -934,7 +982,7 @@ def _resolve_role_voices(cfg: dict, settings: Settings) -> dict:
 
 def _voice_config_signature(cfg: dict) -> dict:
     """Subset of TTS config that changes the synthesized audio (for hashing)."""
-    return {
+    sig = {
         "voice_id": cfg.get("voice_id"),
         "model": cfg.get("model"),
         "stability": cfg.get("stability"),
@@ -945,6 +993,12 @@ def _voice_config_signature(cfg: dict) -> dict:
         "pronunciation_lexicon": cfg.get("pronunciation_lexicon") or {},
         "voices": cfg.get("voices") or {},
     }
+    provider = cfg.get("provider")
+    if provider and provider != "elevenlabs":
+        sig["provider"] = provider
+        sig["language"] = cfg.get("language")
+        sig["expressiveness_boost"] = cfg.get("expressiveness_boost")
+    return sig
 
 
 def _apply_pronunciation_lexicon(text: str, lexicon: dict) -> str:
@@ -1507,10 +1561,17 @@ def _clean_take_loop(
     return best_response, best_floor, attempts
 
 
-def _tts_chunks(text: str) -> list[str]:
+def _service_chunk_limit(tts_service) -> int:
+    raw = getattr(tts_service, "max_request_chars", None)
+    if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
+        return raw
+    return _TTS_MAX_REQUEST_CHARS
+
+
+def _tts_chunks(text: str, limit: int = _TTS_MAX_REQUEST_CHARS) -> list[str]:
     from btcedu.services.elevenlabs_service import _chunk_text
 
-    return _chunk_text(text, _TTS_MAX_REQUEST_CHARS)
+    return _chunk_text(text, limit)
 
 
 def _voice_quality_history(settings: Settings, voice_id: str, limit: int = 20) -> dict:
@@ -1667,7 +1728,7 @@ def _start_chunked_clean_take(
     """
     from btcedu.services.elevenlabs_service import TTSResponse, WordTiming
 
-    chunks = _tts_chunks(request.text)
+    chunks = _tts_chunks(request.text, _service_chunk_limit(tts_service))
     if len(chunks) == 1:
         future = runner.submit(
             _synthesize_clean_take,
@@ -1988,6 +2049,7 @@ def _start_multi_voice_audio(
         )
         pending.append((segment, voice, spoken, part_path, finish_part))
 
+    chunk_limit = _service_chunk_limit(tts_service)
     return lambda: _finish_multi_voice_audio(
         chapter,
         segments,
@@ -1997,6 +2059,7 @@ def _start_multi_voice_audio(
         mp3_filename=mp3_filename,
         text_hash=text_hash,
         pause_seconds=pause_seconds,
+        chunk_limit=chunk_limit,
     )
 
 
@@ -2010,6 +2073,7 @@ def _finish_multi_voice_audio(
     mp3_filename: str,
     text_hash: str,
     pause_seconds: float,
+    chunk_limit: int = _TTS_MAX_REQUEST_CHARS,
 ) -> AudioEntry:
     """Collect the parts in segment order, join them and describe the chapter."""
     part_paths: list[Path] = []
@@ -2064,7 +2128,7 @@ def _finish_multi_voice_audio(
                     voice.get("noise_floor_max_db", _NOISE_FLOOR_WARN_DB)
                 ),
                 "takes": takes,
-                "chunks": len(_tts_chunks(spoken)),
+                "chunks": len(_tts_chunks(spoken, chunk_limit)),
                 "retry_limit": int(
                     voice.get(
                         "effective_noise_retries",
@@ -2270,6 +2334,7 @@ def _start_single_audio(
         lexicon_applied=lexicon_applied,
         max_attempts=max_attempts,
         noise_floor_max_db=noise_floor_max_db,
+        chunk_limit=_service_chunk_limit(tts_service),
     )
 
 
@@ -2285,6 +2350,7 @@ def _finish_single_audio(
     lexicon_applied: bool,
     max_attempts: int,
     noise_floor_max_db: float,
+    chunk_limit: int = _TTS_MAX_REQUEST_CHARS,
 ) -> AudioEntry:
     """Wait for the chapter's take(s) and describe the result."""
     response, noise_floor, takes = finish_take()
@@ -2318,7 +2384,7 @@ def _finish_single_audio(
             "noise_floor_db": None if noise_floor is None else round(noise_floor, 1),
             "noise_floor_limit_db": noise_floor_max_db,
             "takes": takes,
-            "chunks": len(_tts_chunks(spoken_text)),
+            "chunks": len(_tts_chunks(spoken_text, chunk_limit)),
             "retry_limit": max_attempts,
             "word_timings": _word_timings_metadata(response),
         },

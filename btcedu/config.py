@@ -242,6 +242,8 @@ class Settings(BaseSettings):
     # Signed-in browser profile for ordering clips in the HeyGen web app
     # (profile `anchor.submit_via: web`); sign in with `btcedu heygen-web-login`.
     heygen_web_profile_dir: str = "data/heygen/browser-profile"
+    # HeyGen CLI binary for OAuth-billed HeyGen Voice TTS (`tts.provider: heygen_voice`).
+    heygen_cli_path: str = "~/.local/bin/heygen"
     anchor_provider: str = "d-id"
     anchor_enabled: bool = False
     anchor_max_cost_usd: float = 15.0

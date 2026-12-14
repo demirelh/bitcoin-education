@@ -2451,8 +2451,8 @@ def analytics_provider_cost():
             "adapt": "Anthropic",
             "chapterize": "Anthropic",
             "imagegen": "OpenAI (DALL-E)",
-            "tts": "ElevenLabs",
-            "anchorgen": "D-ID",
+            "tts": "HeyGen Voice",
+            "anchorgen": "HeyGen",
             "render": "Local (ffmpeg)",
             "publish": "YouTube",
         }

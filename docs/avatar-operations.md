@@ -56,6 +56,16 @@ Lauf. Ein Resume belegt einen Slot wie eine Neubestellung.
 
 ## 3. Retry- und Backoff-Matrix
 
+Ein `fill order failed before ordering (TimeoutError)` kann durch die optionale
+Avatar-6-Werbung entstehen: In den Aufnahmen unter
+`data/heygen/debug/*-fill-order.*` liegt sie dann über `Erstellen`. Der Webdienst
+registriert vor dem Öffnen des Editors einen Locator-Handler für
+`Aktuelle Modelle beibehalten`, der die Werbung auch bei spätem Erscheinen
+schließt. Er übernimmt weder das Upgrade noch umgeht er den Dialog per
+erzwungenem Klick. Schlägt das Schließen fehl, wird kein Auftrag abgesendet.
+Die Meldung allein belegt keinen Netzwerkausfall; bestehende bezahlte Jobs
+werden beim Fortsetzen weiterhin über das Ledger wiederverwendet.
+
 `btcedu/core/avatar_retry.py`. Zwei Fragen werden strikt getrennt:
 
 * **retryable** — darf genau dieser Aufruf jetzt wiederholt werden?

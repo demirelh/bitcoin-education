@@ -178,6 +178,12 @@ class HeyGenWebService(HeyGenService):
             try:
                 page = context.pages[0] if context.pages else context.new_page()
                 page.set_default_timeout(timeout)
+                # This promotion can appear late and block any editor action.
+                # Decline it without changing the configured template's engine.
+                keep_models = page.get_by_role(
+                    "button", name="Aktuelle Modelle beibehalten", exact=True
+                )
+                page.add_locator_handler(keep_models, lambda locator: locator.click())
                 step = "open template"
                 try:
                     page.goto(

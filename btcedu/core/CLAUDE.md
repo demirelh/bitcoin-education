@@ -134,6 +134,10 @@ Each v2 stage module follows the same pattern:
 - **Adding a new stage**: follow the pattern in `tts.py` (cleanest example), add to `_V2_STAGES` in pipeline.py
 - **Fixing a stage**: always clear `episode.error_message = None` on success path
 - **Pipeline debugging**: check `PipelineRun` records, `episode.error_message`, `episode.retry_count`
+- **HeyGen `fill order` timeout**: inspect `data/heygen/debug/*-fill-order.*`.
+  The Avatar 6 promotion can cover `Erstellen`; web ordering dismisses it with
+  `Aktuelle Modelle beibehalten` without changing the engine. A browser action
+  timeout here is not evidence that the Pi lost its network connection.
 - **Local transcription**: `faster_whisper` is a supported provider and needs no
   API key. Profiles still route transcription; `tagesschau_tr` uses OpenAI as
   primary and as the independent suspicious-segment verifier. When the primary

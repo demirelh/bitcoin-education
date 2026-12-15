@@ -51,6 +51,8 @@ job lifecycle tests, with every stage dependency mocked and the job awaited.
 ## Test File Organization
 
 - `test_<module>.py` — maps to `btcedu/core/<module>.py` or `btcedu/services/<module>.py`
+- `test_anchor_service.py` — mocked web ordering handles a late Avatar 6
+  promotion, leaves absent promotions alone and never submits if dismissal fails.
 - `test_pipeline.py` / `test_regression_runner.py` — rerendered automatic approval
   is refreshed only after Gate 3 succeeds; checker failures still block publish.
   Isolated publish replay preserves stale hashes and never changes production status.

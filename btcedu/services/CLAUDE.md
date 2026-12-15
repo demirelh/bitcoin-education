@@ -27,6 +27,9 @@ Each service uses a Protocol for swappable implementations:
 - `github_actions_service.py` — GitHub Actions workflow dispatch/artifact client
   used by remote rendering
 - `anchor_service.py` — provider-neutral D-ID/HeyGen talking-avatar adapters.
+  Web ordering dismisses the optional Avatar 6 promotion through a locator
+  handler, including when it appears after audio upload. It keeps current
+  models, never accepts the upgrade, and still fails before ordering if blocked.
   HeyGen can request alpha-capable WebM, but active profiles remain on opaque
   MP4 until the renderer gains alpha-aware studio compositing.
 - `image_provider_factory.py` plus `flux_service.py` / `ideogram_service.py` —

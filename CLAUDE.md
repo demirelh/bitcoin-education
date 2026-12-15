@@ -195,6 +195,10 @@ switch, withdraw) is manual by design. See
 
 ## Critical Gotchas
 
+- **HeyGen's Avatar 6 promotion can block the editor late.** A locator handler
+  chooses `Aktuelle Modelle beibehalten` when it appears; never accept an engine
+  upgrade or force the paid order through the overlay.
+
 - **MediaAsset uses own Base**: `declarative_base()` in `media_asset.py`, NOT `btcedu.db.Base`. Tests must `create_all()` both metadata sets separately.
 - **pydub + Python 3.13**: `audioop` removed. Tests mock via `sys.modules`. Production needs `pyaudioop`.
 - **Chapter.visual is singular** (`Visual`), not a list. Narration has `.text`, `.word_count`, `.estimated_duration_seconds`.

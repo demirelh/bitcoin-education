@@ -396,3 +396,95 @@ def test_web_service_accepts_avatar_6_modes(tmp_path):
             engine="avatar_6_lipsync",
             cost_per_second_usd=0.0033,
         )
+
+
+@pytest.fixture
+def web_order(tmp_path):
+    from btcedu.services.heygen_web_service import HeyGenWebService
+
+    template = "75542dd3be5a47ad810bd1d529dbaec9"
+    service = HeyGenWebService(
+        api_key="test-key",
+        output_dir=str(tmp_path),
+        template_video_id=template,
+        profile_dir=str(tmp_path / "profile"),
+        engine="avatar_6_lipsync",
+        output_format="webm",
+        cost_per_second_usd=0.0033,
+    )
+    page = MagicMock()
+    page.url = f"https://app.heygen.com/create-v4/{template}"
+    locators = {}
+
+    def locator(selector, **kwargs):
+        if selector not in locators:
+            result = MagicMock()
+            result.first = result.last = result
+            result.filter.return_value = result
+            result.locator.side_effect = locator
+            locators[selector] = result
+        return locators[selector]
+
+    page.locator.side_effect = locator
+    page.locator("button:visible").inner_text.return_value = "Lippensynchronisation"
+    page.locator("[role=dialog]:visible").inner_text.return_value = (
+        "WebM (transparenter Hintergrund)"
+    )
+    context = MagicMock()
+    context.pages = [page]
+    with (
+        patch.object(service, "_launch", return_value=context),
+        patch.object(service, "_save_debug"),
+        patch.dict("sys.modules", {"playwright.sync_api": MagicMock()}),
+    ):
+        yield service, page, template
+    context.close.assert_called_once_with()
+
+
+@pytest.mark.parametrize("promotion_appears", [False, True])
+def test_web_order_declines_late_model_promotion(web_order, promotion_appears):
+    service, page, draft_id = web_order
+    keep_models = page.get_by_role.return_value
+    handler = None
+
+    def register(trigger, callback):
+        nonlocal handler
+        assert trigger is keep_models
+        handler = callback
+
+    page.add_locator_handler.side_effect = register
+
+    def create():
+        if promotion_appears:
+            assert handler is not None, "The late promotion blocks Erstellen"
+            handler(keep_models)
+
+    page.locator('button:has-text("Erstellen")').click.side_effect = create
+
+    assert service._order_in_studio(Path("batch_00.mp3"), "bulletin") == draft_id
+
+    page.get_by_role.assert_called_once_with(
+        "button", name="Aktuelle Modelle beibehalten", exact=True
+    )
+    if promotion_appears:
+        keep_models.click.assert_called_once_with()
+    else:
+        keep_models.click.assert_not_called()
+    page.locator('button:has-text("Absenden")').click.assert_called_once_with()
+
+
+def test_web_order_does_not_submit_if_promotion_cannot_close(web_order):
+    service, page, _ = web_order
+    keep_models = page.get_by_role.return_value
+    keep_models.click.side_effect = TimeoutError("promotion still blocks editor")
+
+    def create():
+        _, handler = page.add_locator_handler.call_args.args
+        handler(keep_models)
+
+    page.locator('button:has-text("Erstellen")').click.side_effect = create
+
+    with pytest.raises(AnchorAPIError, match="fill order failed before ordering"):
+        service._order_in_studio(Path("batch_00.mp3"), "bulletin")
+
+    page.locator('button:has-text("Absenden")').click.assert_not_called()

@@ -50,7 +50,7 @@ start. That is the intended behaviour.
 | `fallback_display_media` | Shown when a scene has no topic medium. Without it the studio is not ready. |
 | `logo_zone` | Where the channel logo sits. |
 | `safe_areas` | `lower_third`, `ticker`, `subtitle`. The display zone may not overlap any of them. |
-| `cameras` | Optional virtual cameras keyed by scene template: a `crop` of the frame, a slow `push`, `display` false for an empty wall. |
+| `cameras` | Optional virtual cameras keyed by scene template: a `crop` of the frame, a slow `push`, `display` false for an empty wall, `background_blur` (0–8) to soften the studio behind the presenter. |
 | `moves` | Optional camera moves keyed by scene template (see below). |
 | `provenance` | Free-form record of where the assets came from and what the rights situation is. |
 

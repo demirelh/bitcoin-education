@@ -141,11 +141,14 @@ class Camera:
 
     ``push`` is the extra zoom reached by the end of the shot (0.04 = 4 %).
     ``display`` false keeps the wall empty, for close shots that would cut it.
+    ``background_blur`` softens the studio behind the presenter (gblur sigma in
+    studio pixels) like a tight lens; it holds for the whole shot, cut or not.
     """
 
     crop: Rect
     push: float = 0.0
     display: bool = True
+    background_blur: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -426,7 +429,12 @@ def _parse_cameras(data, frame: Rect) -> dict[str, Camera]:
         display = raw.get("display", True)
         if not isinstance(display, bool):
             raise StudioManifestError(f"{context}.display must be true or false")
-        cameras[str(template_id)] = Camera(crop=crop, push=push, display=display)
+        blur = _as_float(raw.get("background_blur", 0.0), f"{context}.background_blur")
+        if not 0.0 <= blur <= 8.0:
+            raise StudioManifestError(f"{context}.background_blur must be within 0..8")
+        cameras[str(template_id)] = Camera(
+            crop=crop, push=push, display=display, background_blur=blur
+        )
     return cameras
 
 

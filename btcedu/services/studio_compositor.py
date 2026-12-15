@@ -446,6 +446,13 @@ def build_composite_command(
         filters.append(f"[{current}][shadow]overlay=0:0:format=auto[withshadow]")
         current = "withshadow"
 
+    # Depth of field: only the presenter, laid over next, stays sharp. An opaque
+    # clip carries its own studio, so there is no separate background to soften.
+    blur = camera.background_blur if camera is not None else 0.0
+    if blur > 0 and request.avatar_clip and not opaque_presenter:
+        filters.append(f"[{current}]gblur=sigma={_num(blur)}[soft]")
+        current = "soft"
+
     if request.avatar_clip and not opaque_presenter:
         args += _avatar_input_args(
             str(request.avatar_clip),

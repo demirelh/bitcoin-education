@@ -194,11 +194,11 @@ stage_config:
     language: tr
     expressiveness_boost: 0.0
     max_request_chars: 3000
-    voice_id: "7b3043918c904871b28ea8784ad6a87f"  # Cavit HeyGen clone (fallback)
+    voice_id: "7475e875b5c14be89d1f53eb513d4a34"  # Cavit HeyGen clone (fallback)
     voices:
       anchor_female:
         display_name: "Nazlı Yeni"
-        voice_id: "6fd1b5862f4b4d49be887d0fd667c235"
+        voice_id: "909c6da179c44a4fa671405568c02dec"
         stability: 0.65
         similarity_boost: 0.75
         style: 0.0
@@ -209,7 +209,7 @@ stage_config:
         similarity_boost: 0.75
         style: 0.0
         speed: 1.0
-        voice_id: "7b3043918c904871b28ea8784ad6a87f"
+        voice_id: "7475e875b5c14be89d1f53eb513d4a34"
     stability: 0.6
     similarity_boost: 0.75
     style: 0.0
@@ -329,11 +329,11 @@ stage_config:
     # spends the least recently used one first.
     looks:
       - name: look_01
-        # Martina Office Front/Side templates (Avatar 6, transparent WebM):
+        # Martina Office Front/Side templates in the gmail.com HeyGen account (Avatar 6, WebM):
         # front & side in Lippensynchronisation (1 credit/15 s), featured in Standard (5 credits/15 s).
-        avatar_look_id: "75542dd3be5a47ad810bd1d529dbaec9"
-        side_look_id: "d3e66a8ca9f64b86ab41f8a2020dd509"
-        featured_look_id: "ecdc976d3d7d4107bceb287e4f9bd72e"
+        avatar_look_id: "60acc1c7af3c40079154b8e0d39c5277"
+        side_look_id: "af545e49c7e64aaba6127ec9fbb92270"
+        featured_look_id: "f50b3de2bd3d4e9e8bb344c07efaf6c1"
         active: true
     studio:
       # Versioned studio plate, display zone geometry and foreground layers.

@@ -41,7 +41,7 @@ def test_profile_tts_values_override_global_settings():
     resolved = _resolve_tts_config(episode, settings)
 
     assert resolved["provider"] == "heygen_voice"
-    assert resolved["voice_id"] == "7b3043918c904871b28ea8784ad6a87f"
+    assert resolved["voice_id"] == "7475e875b5c14be89d1f53eb513d4a34"
     assert resolved["model"] == "heygen-voice-1"
     reset_registry()
 

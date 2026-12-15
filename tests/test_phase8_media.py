@@ -167,7 +167,7 @@ def test_resolve_tts_config_uses_profile_model_and_voice(tmp_path):
     cfg = _resolve_tts_config(episode, settings)
     assert cfg["provider"] == "heygen_voice"
     assert cfg["model"] == "heygen-voice-1"
-    assert cfg["voice_id"] == "7b3043918c904871b28ea8784ad6a87f"
+    assert cfg["voice_id"] == "7475e875b5c14be89d1f53eb513d4a34"
     assert cfg["speed"] == 1.0
     assert isinstance(cfg["pronunciation_lexicon"], dict)
 
@@ -227,7 +227,7 @@ def test_tts_manifest_writes_resolved_profile_voice_and_model(mock_service, db_s
     result = generate_tts(db_session, "ep_news_tts", settings)
     manifest = json.loads(result.manifest_path.read_text())
     # Top-level voice/model reflect the PROFILE, not the global settings default.
-    assert manifest["voice_id"] == "7b3043918c904871b28ea8784ad6a87f"
+    assert manifest["voice_id"] == "7475e875b5c14be89d1f53eb513d4a34"
     assert manifest["model"] == "heygen-voice-1"
     assert "voice_config" in manifest
 

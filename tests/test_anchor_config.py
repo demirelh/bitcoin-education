@@ -77,9 +77,9 @@ class TestAlmanya24Profile:
 
         assert len(config.looks) == 1
         assert [look.avatar_look_id for look in config.active_looks] == [
-            "75542dd3be5a47ad810bd1d529dbaec9"
+            "60acc1c7af3c40079154b8e0d39c5277"
         ]
-        assert config.active_looks[0].featured_look_id == "ecdc976d3d7d4107bceb287e4f9bd72e"
+        assert config.active_looks[0].featured_look_id == "f50b3de2bd3d4e9e8bb344c07efaf6c1"
         assert all(look.is_placeholder for look in config.looks[1:])
 
     def test_rights_start_unproven_and_disclosure_required(self, settings):
@@ -302,7 +302,7 @@ def test_the_tagesschau_look_has_a_side_camera_for_the_return():
 
     looks = parse_looks(raw.get("looks"))
     active = [look for look in looks if look.active]
-    assert active[0].side_look_id == "d3e66a8ca9f64b86ab41f8a2020dd509"
+    assert active[0].side_look_id == "af545e49c7e64aaba6127ec9fbb92270"
     assert raw.get("side_templates") == ["studio_anchor_return"]
 
 

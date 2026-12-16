@@ -102,7 +102,7 @@ def _intro_sequence_fingerprint(render_cfg: dict) -> dict | None:
 
 
 _INTRO_WALL_KEYS = ("intro_wall_base", "intro_wall_shot", "intro_wall_mask", "intro_wall_meta")
-#: The rebuild takes about 80 s on the Pi; a hang must not hold up the evening render.
+#: The rebuild takes about 130 s on the Pi; a hang must not hold up the evening render.
 INTRO_WALL_TIMEOUT_SECONDS = 600
 
 
@@ -132,12 +132,11 @@ def _put_opening_picture_on_intro_wall(
         return
     from btcedu.core.scene_renderer import opening_wall_picture
 
-    opening = opening_wall_picture(scene_ctx)
+    media = opening_wall_picture(scene_ctx)
     notice = str((scene_ctx.ai_disclosure or {}).get("text") or "") if scene_ctx else ""
-    if opening is None or not notice or scene_ctx.studio.shadow_layer is None:
+    if media is None or not notice or scene_ctx.studio.shadow_layer is None:
         logger.warning("Title sequence keeps its stored wall picture: no opening picture")
         return
-    media, plate = opening
     from btcedu.core.intro_wall import build_intro_with_wall
 
     try:
@@ -148,7 +147,6 @@ def _put_opening_picture_on_intro_wall(
             mask=assets["intro_wall_mask"],
             meta=assets["intro_wall_meta"],
             studio=scene_ctx.studio,
-            plate=plate,
             picture=Path(media.path),
             output=snapshot,
             notice_text=notice,

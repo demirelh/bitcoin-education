@@ -1,11 +1,12 @@
-"""The studio wall in the title sequence switches to the episode's opening picture.
+"""The studio wall in the title sequence shows the episode's opening picture.
 
-The studio shot that ends the title sequence was generated once and finishes on
-a held frame of the opening shot. ``scripts/build_intro_wall.py`` measured that
-hold: how the shot lies on the opening shot, and which pixels of every held frame
-are visible wall rather than presenter, desk or seam. Here the wall dissolves to
-the opening shot's own wall with the episode's picture, so the cut into the
-opening finds the same wall.
+The studio shot that ends the title sequence was generated once with the LED
+wall as a green screen. ``scripts/build_intro_wall.py`` measured it: the key of
+the wall in every frame (presenter, desk and ceiling stay; the take's panel
+seams key out with the green), the shot with the green taken out, and where
+the wide studio plate lies in each frame. Here the episode's picture is put on
+that plate exactly as the opening shot frames it, so it moves with the panels
+and the cut into the opening finds the same wall.
 """
 
 from __future__ import annotations
@@ -18,14 +19,20 @@ import tempfile
 import threading
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter, ImageOps
 
 logger = logging.getLogger(__name__)
 
 #: The studio shot fades in over the end of the 3D title sequence.
 CROSSFADE_SECONDS = 0.6
-#: The wall changes picture over this long once the camera has come to rest.
-DISSOLVE_SECONDS = 0.6
+#: Beyond the opening shot's frame the wall continues the picture, mirrored and fading
+#: into a blurred, darker copy of it.
+MIRROR_PIXELS = 160
+SURROUND_BLUR = 40
+SURROUND_LEVEL = 0.55
+#: Softens the wide plate's seams to the opening layer's look (measured on both).
+SEAM_BLUR = 3
+SEAM_GAIN = 1.9
 
 
 class IntroWallError(RuntimeError):
@@ -55,57 +62,159 @@ def _duration(path: Path) -> float:
         raise IntroWallError(f"cannot read the length of {path}") from exc
 
 
-def _moves_more_than(coeffs: list[float], width: int, height: int, pixels: float) -> bool:
-    """Whether the registration shifts any frame corner by more than ``pixels``."""
-    a, b, c, d, e, f, g, h = coeffs
-    for x, y in ((0, 0), (width, 0), (0, height), (width, height)):
-        den = g * x + h * y + 1
-        dx, dy = (a * x + b * y + c) / den - x, (d * x + e * y + f) / den - y
-        if abs(dx) > pixels or abs(dy) > pixels:
-            return True
-    return False
-
-
 def _sha256(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def _opening_wall(studio, plate: Path, picture: Path, fit_mode: str, focus_point) -> Image.Image:
-    """The opening shot without its presenter, built with the compositor's own filters."""
+def _still(picture: Path, filters: str, target: Path) -> Image.Image:
+    result = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-y", "-i", str(picture)]
+        + ["-vf", f"{filters},format=rgb24", "-frames:v", "1", str(target)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if result.returncode != 0 or not target.is_file():
+        raise IntroWallError(f"cannot scale {picture}: {result.stderr[-300:]}")
+    with Image.open(target) as image:
+        return image.convert("RGB")
+
+
+def _framed_picture(
+    picture: Path, zone, fit_mode: str, focus_point
+) -> tuple[Image.Image, int, int]:
+    """The picture scaled as the opening shot scales it, uncropped, and where its crop starts."""
     from btcedu.services.studio_compositor import _fit_filters
 
-    zone = studio.display_zone.rect
-    fit = _fit_filters(zone.width, zone.height, fit_mode, focus_point)
+    with Image.open(picture) as source:
+        if source.mode in ("RGBA", "LA", "PA") or "transparency" in source.info:
+            if source.convert("RGBA").getchannel("A").getextrema()[0] < 255:
+                raise IntroWallError("a transparent opening picture is not put on the wall")
+    if fit_mode != "cover":
+        raise IntroWallError(f"opening picture fit {fit_mode!r} is not supported on the wall")
     with tempfile.TemporaryDirectory() as tmp:
-        target = Path(tmp) / "wall.png"
-        result = subprocess.run(
-            ["ffmpeg", "-nostdin", "-v", "error", "-y"]
-            + ["-i", str(plate), "-i", str(picture)]
-            + ["-i", str(studio.asset_path(studio.shadow_layer))]
-            + [
-                "-filter_complex",
-                f"[0:v]scale={studio.width}:{studio.height},setsar=1,format=rgba[bg];"
-                f"[1:v]{fit},setsar=1,format=rgba[disp];"
-                f"[bg][disp]overlay={zone.x}:{zone.y}:format=auto[wall];"
-                f"[2:v]scale={studio.width}:{studio.height},setsar=1,format=rgba[set];"
-                f"[wall][set]overlay=0:0:format=auto,format=rgb24[v]",
-            ]
-            + ["-map", "[v]", "-frames:v", "1", str(target)],
-            capture_output=True,
-            text=True,
-            timeout=120,
+        shown = _still(
+            picture,
+            _fit_filters(zone.width, zone.height, fit_mode, focus_point),
+            Path(tmp) / "shown.png",
         )
-        if result.returncode != 0 or not target.is_file():
-            raise IntroWallError(f"opening wall failed: {result.stderr[-400:]}")
-        with Image.open(target) as image:
-            return image.convert("RGB")
+        scaled = _still(
+            picture,
+            f"scale={zone.width}:{zone.height}:force_original_aspect_ratio=increase",
+            Path(tmp) / "scaled.png",
+        )
+    x = int((scaled.width - zone.width) * focus_point[0])
+    y = int((scaled.height - zone.height) * focus_point[1])
+    for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1), (-1, 0), (0, -1)):
+        box = (x + dx, y + dy, x + dx + zone.width, y + dy + zone.height)
+        if ImageChops.difference(scaled.crop(box), shown).getbbox() is None:
+            return scaled, x + dx, y + dy
+    raise IntroWallError("cannot place the picture as the opening shot shows it")
+
+
+def _mirrored(image: Image.Image, margin: int) -> tuple[Image.Image, Image.Image]:
+    """``image`` continued by its own reflection, with a mask fading over that margin."""
+    w, h = image.size
+    out = Image.new("RGB", (w + 2 * margin, h + 2 * margin))
+    out.paste(image, (margin, margin))
+    out.paste(image.crop((0, 0, margin, h)).transpose(Image.Transpose.FLIP_LEFT_RIGHT), (0, margin))
+    out.paste(
+        image.crop((w - margin, 0, w, h)).transpose(Image.Transpose.FLIP_LEFT_RIGHT),
+        (margin + w, margin),
+    )
+    out.paste(
+        out.crop((0, margin, out.width, 2 * margin)).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+    )
+    out.paste(
+        out.crop((0, h, out.width, margin + h)).transpose(Image.Transpose.FLIP_TOP_BOTTOM),
+        (0, margin + h),
+    )
+
+    def ramp(length: int) -> list[int]:
+        inner = length - 2 * margin
+        return [
+            round(255 * min(1.0, (i + 1) / margin, (length - i) / margin)) if inner > 0 else 255
+            for i in range(length)
+        ]
+
+    across = Image.new("L", (out.width, 1))
+    across.putdata(ramp(out.width))
+    down = Image.new("L", (1, out.height))
+    down.putdata(ramp(out.height))
+    mask = ImageChops.darker(
+        across.resize(out.size, Image.Resampling.NEAREST),
+        down.resize(out.size, Image.Resampling.NEAREST),
+    )
+    return out, mask
+
+
+def _wall_canvas(
+    data: dict, studio, plate: Path, picture: Path, fit_mode: str, focus_point
+) -> Image.Image:
+    """The whole wall in plate coordinates, showing the picture as the opening does."""
+    zone = studio.display_zone.rect
+    scaled, crop_x, crop_y = _framed_picture(picture, zone, fit_mode, focus_point)
+    canvas = Image.new("RGB", tuple(data["plate_size"]), (8, 14, 24))
+    wall_x, wall_y, wall_w, wall_h = data["plate_wall"]
+    surround = ImageOps.fit(scaled, (wall_w, wall_h), Image.Resampling.BILINEAR)
+    surround = surround.filter(ImageFilter.GaussianBlur(SURROUND_BLUR))
+    canvas.paste(
+        surround.point([round(v * SURROUND_LEVEL) for v in range(256)] * 3), (wall_x, wall_y)
+    )
+    origin_x, origin_y = data["opening_origin"]
+    extended, mask = _mirrored(scaled, MIRROR_PIXELS)
+    canvas.paste(
+        extended,
+        (
+            origin_x + zone.x - crop_x - MIRROR_PIXELS,
+            origin_y + zone.y - crop_y - MIRROR_PIXELS,
+        ),
+        mask,
+    )
+    # The take's own seams key out with the green; the plate's lie over the picture instead.
+    canvas = canvas.convert("RGBA")
+    canvas.alpha_composite(_seam_layer(studio, plate, origin_x, origin_y))
+    return canvas.convert("RGB")
+
+
+def _seam_layer(studio, plate: Path, origin_x: int, origin_y: int) -> Image.Image:
+    """The panel seams over the whole wall, drawn as softly as the opening shot draws them.
+
+    The wide plate has sharp two-pixel seams, the opening shot's layer soft ones at
+    the same places; the opening's own layer is used where it reaches, so the seams
+    do not change at the cut.
+    """
+    with Image.open(plate) as source:
+        layer = source.convert("RGBA")
+    alpha = layer.getchannel("A")
+    solid = alpha.point(lambda v: 255 if v >= 200 else 0)
+    lines = Image.composite(Image.new("L", alpha.size, 7), alpha, solid)
+    soft = lines.point(lambda v: max(0, v - 7)).filter(ImageFilter.GaussianBlur(SEAM_BLUR))
+    soft = soft.point(lambda v: min(255, round(v * SEAM_GAIN) + 7))
+    layer.putalpha(Image.composite(alpha, soft, solid))
+    with Image.open(studio.asset_path(studio.shadow_layer)) as source:
+        opening = source.convert("RGBA")
+    wall_only = opening.getchannel("A").point(lambda v: 255 if v < 200 else 0)
+    layer.paste(opening, (origin_x, origin_y), wall_only)
+    return layer
+
+
+def _opening_plate(studio) -> Path:
+    from btcedu.core.scene_planner import TEMPLATE_OPENING
+
+    move = studio.moves.get(TEMPLATE_OPENING)
+    if move is None or move.world is None:
+        raise IntroWallError("the studio has no wide plate for the opening")
+    return studio.asset_path(move.world)
 
 
 def _check_measurement(data: dict, studio, files: dict[str, Path]) -> None:
     """Refuse a measurement taken of another studio or another studio shot."""
     zone = studio.display_zone.rect
     if (
-        data.get("shadow_layer_sha256") != _sha256(studio.asset_path(studio.shadow_layer))
+        data.get("schema") != 2
+        or data.get("shadow_layer_sha256") != _sha256(studio.asset_path(studio.shadow_layer))
+        or data.get("plate_sha256") != _sha256(_opening_plate(studio))
         or data.get("display_zone") != [zone.x, zone.y, zone.width, zone.height]
         or (int(data["width"]), int(data["height"])) != (studio.width, studio.height)
     ):
@@ -124,7 +233,6 @@ def build_intro_with_wall(
     mask: Path,
     meta: Path,
     studio,
-    plate: Path,
     picture: Path,
     output: Path,
     notice_text: str,
@@ -151,15 +259,11 @@ def build_intro_with_wall(
         data, studio, {"sequence": sequence, "base": base, "shot": shot, "mask": mask}
     )
     width, height, fps = int(data["width"]), int(data["height"]), int(data["fps"])
-    total_frames, hold = int(data["frames"]), int(data["hold_from_frame"])
-    wall = _opening_wall(studio, plate, picture, fit_mode, focus_point)
-    if _moves_more_than(data["registration"], width, height, 0.5):
-        wall = wall.transform(
-            (width, height),
-            Image.Transform.PERSPECTIVE,
-            data["registration"],
-            Image.Resampling.BILINEAR,
-        )
+    placements = data["perspective"]
+    total_frames = int(data["frames"])
+    if len(placements) != total_frames:
+        raise IntroWallError("the measurement has no placement for every frame")
+    canvas = _wall_canvas(data, studio, _opening_plate(studio), picture, fit_mode, focus_point)
 
     base_seconds = _duration(base)
     offset = round(base_seconds - CROSSFADE_SECONDS, 3)
@@ -188,7 +292,6 @@ def build_intro_with_wall(
     output.parent.mkdir(parents=True, exist_ok=True)
     partial = output.with_name(output.stem + ".part.mp4")
     size = (width, height)
-    dissolve = max(1, round(DISSOLVE_SECONDS * fps))
     processes: list[subprocess.Popen] = []
     expired = threading.Event()
 
@@ -217,20 +320,20 @@ def build_intro_with_wall(
             mask_in = _decoder(mask, "gray")
             processes.append(mask_in)
             watchdog.start()
-            for n in range(total_frames):
-                buffer = shot_in.stdout.read(width * height * 3)
-                if len(buffer) < width * height * 3:
+            for coefficients in placements:
+                fore = shot_in.stdout.read(width * height * 3)
+                key = mask_in.stdout.read(width * height)
+                if len(fore) < width * height * 3 or len(key) < width * height:
                     break
-                frame = Image.frombuffer("RGB", size, buffer, "raw", "RGB", 0, 1)
-                if n >= hold:
-                    weight = mask_in.stdout.read(width * height)
-                    if len(weight) < width * height:
-                        break
-                    visible = Image.frombuffer("L", size, weight, "raw", "L", 0, 1)
-                    share = min(1.0, (n - hold + 1) / dissolve)
-                    if share < 1.0:
-                        visible = visible.point([round(v * share) for v in range(256)])
-                    frame = Image.composite(wall, frame, visible)
+                wall_key = Image.frombuffer("L", size, key, "raw", "L", 0, 1)
+                shown = canvas.transform(
+                    size, Image.Transform.PERSPECTIVE, coefficients, Image.Resampling.BILINEAR
+                )
+                # The shot already carries everything but the wall, weighted by 1 - key.
+                frame = ImageChops.add(
+                    Image.frombuffer("RGB", size, fore, "raw", "RGB", 0, 1),
+                    ImageChops.multiply(shown, Image.merge("RGB", (wall_key,) * 3)),
+                )
                 encoder.stdin.write(frame.tobytes())
                 written += 1
             encoder.stdin.close()
@@ -255,5 +358,5 @@ def build_intro_with_wall(
             detail = encode_log.read().decode("utf-8", "replace")[-600:]
             raise IntroWallError(f"encode failed (exit {returncode}): {detail}")
     partial.replace(output)
-    logger.info("Title sequence wall switches to %s", Path(picture).name)
+    logger.info("Title sequence wall shows %s", Path(picture).name)
     return output

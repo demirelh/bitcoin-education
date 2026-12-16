@@ -403,8 +403,9 @@ stage_config:
     # first. Source of that shot: Seedance 2.5 via HeyGen, first/last frame; prompt
     # and provenance in intro_sequence_studio.provenance.md next to the file.
     intro_video: "data/assets/tagesschau_tr/intro3d/intro_sequence_studio.mp4"
-    # Each render rebuilds that sequence so the wall dissolves to the day's opening
-    # picture once the camera is still (measured by scripts/build_intro_wall.py).
+    # Each render rebuilds that sequence from a second take of the same shot with a
+    # green-screen wall, which carries the day's opening picture through the whole
+    # camera move (measured once by scripts/build_intro_wall.py).
     # Without these files the stored sequence above is used unchanged.
     intro_wall_base: "data/assets/tagesschau_tr/intro3d/intro_sequence.mp4"
     intro_wall_shot: "data/assets/tagesschau_tr/intro3d/studio_wall/studio_shot.mp4"

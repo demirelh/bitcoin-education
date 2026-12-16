@@ -47,7 +47,7 @@ start. That is the intended behaviour.
 | `shadow_layer` | Optional contact shadow drawn under the presenter. |
 | `foreground_layer` | Optional desk or foreground drawn over the presenter. |
 | `occlusion_mask` | Required in `opaque_mp4` mode when the display zone is *not* presenter-free. |
-| `opening_display_media` | Optional fixed wall picture for the opening shot, for a title sequence that ends on a wall it cannot change. ALMANYA24 leaves it unset: its title sequence switches the wall to the day's picture (`intro_wall_*` in the profile, `btcedu/core/intro_wall.py`). |
+| `opening_display_media` | Optional fixed wall picture for the opening shot, for a title sequence that ends on a wall it cannot change. ALMANYA24 leaves it unset: its title sequence shows the day's picture on the wall (`intro_wall_*` in the profile, `btcedu/core/intro_wall.py`). |
 | `fallback_display_media` | Shown when a scene has no topic medium. Without it the studio is not ready. |
 | `logo_zone` | Where the channel logo sits. |
 | `safe_areas` | `lower_third`, `ticker`, `subtitle`. The display zone may not overlap any of them. |

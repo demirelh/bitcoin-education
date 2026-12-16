@@ -71,7 +71,6 @@ from btcedu.core.studio_manifest import (
 from btcedu.core.studio_media import (
     DisplayMediaUnavailableError,
     ResolvedMedia,
-    classify_media,
     composite_content_hash,
     media_digest,
     resolve_scene_media,
@@ -941,8 +940,8 @@ def _resolve_display_media(ctx: SceneRenderContext, scene: Scene):
         ) from exc
 
 
-def opening_wall_picture(ctx: SceneRenderContext | None) -> tuple | None:
-    """The opening shot's wall picture as framed there (``DisplayMedia``) and its still plate."""
+def opening_wall_picture(ctx: SceneRenderContext | None):
+    """The opening shot's still wall picture, framed as there (``DisplayMedia``), or None."""
     if ctx is None or ctx.studio is None:
         return None
     for scene in ctx.scenes:
@@ -952,16 +951,9 @@ def opening_wall_picture(ctx: SceneRenderContext | None) -> tuple | None:
             media = _resolve_display_media(ctx, scene)
         except SceneRenderError:
             return None
-        plate = template_background(ctx.studio, scene.template_id) or str(
-            ctx.studio.asset_path(ctx.studio.background)
-        )
-        try:
-            still = classify_media(plate) == ASSET_KIND_IMAGE
-        except DisplayMediaUnavailableError:
-            still = False
-        if media is None or media.kind != ASSET_KIND_IMAGE or not still:
+        if media is None or media.kind != ASSET_KIND_IMAGE:
             return None
-        return media.for_monitor(ctx.studio, scene.display_fit_mode), Path(plate)
+        return media.for_monitor(ctx.studio, scene.display_fit_mode)
     return None
 
 

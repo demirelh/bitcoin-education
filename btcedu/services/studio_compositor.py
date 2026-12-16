@@ -464,10 +464,11 @@ def build_composite_command(
         presenter = manifest.presenter
         # If the clip is shorter than the narration the last frame is held.
         # Letting the presenter vanish mid-sentence would be worse than a
-        # motionless second.
+        # motionless second. A seek into a shared clip lands up to a frame
+        # after 0; start_time=0 repeats that frame so she is there from the cut.
         filters.append(
             f"[{avatar_index}:v]scale=iw*{_num(presenter.scale)}:ih*{_num(presenter.scale)},"
-            f"setsar=1,fps={_num(fps)},format=rgba,"
+            f"setsar=1,fps={_num(fps)}:start_time=0,format=rgba,"
             f"tpad=stop_mode=clone:stop_duration={pad}[avatar]"
         )
         filters.append(

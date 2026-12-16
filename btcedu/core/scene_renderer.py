@@ -69,6 +69,7 @@ from btcedu.core.studio_manifest import (
 )
 from btcedu.core.studio_media import (
     DisplayMediaUnavailableError,
+    ResolvedMedia,
     composite_content_hash,
     media_digest,
     resolve_scene_media,
@@ -915,6 +916,16 @@ def _resolve_display_media(ctx: SceneRenderContext, scene: Scene):
         and ctx.presentation_mode != PRESENTATION_VOICE_OVER
     ):
         return None
+    opening = ctx.studio.opening_display_media if ctx.studio is not None else None
+    if (
+        opening is not None
+        and scene.template_id == TEMPLATE_OPENING
+        and shows_presenter(ctx, scene)
+    ):
+        # The title sequence hands over on this exact wall picture.
+        return ResolvedMedia(
+            path=ctx.studio.asset_path(opening), kind=opening.kind, relative_path=opening.path
+        )
     try:
         return resolve_scene_media(
             scene,

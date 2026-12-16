@@ -159,6 +159,8 @@ class CameraMove:
     out. ``end`` is where the regular medium shot (the manifest frame) sits in it,
     ``wall`` is the area the topic medium fills behind the cut-out. ``lead_in`` is
     the silence before the presenter's first word, so she waits while it moves.
+    ``travel`` false keeps the lead-in but opens on the plain medium shot, for
+    an opening whose camera move is already part of the title sequence.
     """
 
     world: StudioAsset
@@ -169,6 +171,7 @@ class CameraMove:
     parallax: float = 0.3
     focus_blur: float = 2.6
     lead_in: float = 0.0
+    travel: bool = True
 
 
 @dataclass(frozen=True)
@@ -203,6 +206,7 @@ class StudioManifest:
     foreground_layer: StudioAsset | None = None
     occlusion_mask: StudioAsset | None = None
     fallback_display_media: StudioAsset | None = None
+    opening_display_media: StudioAsset | None = None
     cameras: dict[str, Camera] = field(default_factory=dict)
     moves: dict[str, CameraMove] = field(default_factory=dict)
     placeholder: bool = False
@@ -223,6 +227,7 @@ class StudioManifest:
             self.foreground_layer,
             self.occlusion_mask,
             self.fallback_display_media,
+            self.opening_display_media,
             *(move.world for _, move in sorted(self.moves.items())),
         ]
         return [asset for asset in candidates if asset is not None]
@@ -470,7 +475,10 @@ def _parse_moves(data, frame: Rect) -> dict[str, CameraMove]:
             if not low <= value <= high:
                 raise StudioManifestError(f"{context}.{name} must be within {low}..{high}")
             values[name] = value
-        moves[str(template_id)] = CameraMove(world=world, **rects, **values)
+        travel = raw.get("travel", True)
+        if not isinstance(travel, bool):
+            raise StudioManifestError(f"{context}.travel must be true or false")
+        moves[str(template_id)] = CameraMove(world=world, **rects, **values, travel=travel)
     return moves
 
 
@@ -526,6 +534,7 @@ def parse_studio_manifest(data: dict, base_dir: str | Path) -> StudioManifest:
         ("foreground_layer", (ASSET_KIND_IMAGE, ASSET_KIND_VIDEO)),
         ("occlusion_mask", (ASSET_KIND_IMAGE,)),
         ("fallback_display_media", ASSET_KINDS),
+        ("opening_display_media", (ASSET_KIND_IMAGE,)),
     ):
         raw = data.get(key)
         optional[key] = _parse_asset(raw, key, allowed_kinds=allowed) if raw else None

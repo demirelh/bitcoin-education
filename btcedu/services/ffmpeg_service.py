@@ -794,6 +794,7 @@ def create_video_intro_segment(
     video_path: str,
     date_text: str = "",
     date_at: float = 0.0,
+    date_until: float = 0.0,
     font: str = "NotoSans-Bold",
     resolution: str = "1920x1080",
     fps: int = 25,
@@ -803,6 +804,9 @@ def create_video_intro_segment(
     dry_run: bool = False,
 ) -> SegmentResult:
     """A pre-rendered title sequence with the episode date faded in at ``date_at``.
+
+    With ``date_until`` the date fades out again there, for a sequence that runs on
+    past the title card.
 
     The segment carries a silent track: the title music runs on under the
     opening words, across the segment boundary, so ``mix_intro_music`` lays it
@@ -819,11 +823,15 @@ def create_video_intro_segment(
     if date_text:
         font_path = find_font_path(font)
         fade_end = round(date_at + 0.5, 3)
+        shown = "1"
+        if date_until > date_at:
+            out_at = max(date_until, fade_end)
+            shown = f"if(lt(t,{out_at}),1,max(0,1-(t-{out_at})/0.5))"
         filters.append(
             f"drawtext=fontfile={font_path}:text='{_escape_drawtext(date_text)}'"
             f":fontsize={round(30 * scale)}:fontcolor=0x7fb2e0"
             f":x=(w-text_w)/2:y={round(910 * scale)}"
-            f":alpha='if(lt(t,{date_at}),0,if(lt(t,{fade_end}),(t-{date_at})/0.5,1))'"
+            f":alpha='if(lt(t,{date_at}),0,if(lt(t,{fade_end}),(t-{date_at})/0.5,{shown}))'"
         )
     filters.append("format=yuv420p")
 

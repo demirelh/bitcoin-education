@@ -94,6 +94,12 @@ def _is_story(chapter: dict, brand: str) -> bool:
 def select_frame(manifest: dict, chapters: list[dict], brand: str) -> tuple[float, str | None]:
     """Return (seconds, chapter_id) of a presenter frame for the lead story."""
     scenes = manifest.get("scenes") or []
+    # Scene times leave out the title sequence; the timeline says where each chapter sits.
+    chapter_starts = {
+        t.get("chapter_id"): float(t.get("start_seconds") or 0.0)
+        for t in manifest.get("timeline") or []
+        if t.get("kind") == "chapter"
+    }
     story_ids = [c.get("chapter_id") for c in chapters if _is_story(c, brand)]
     for template in _SCENE_PREFERENCE:
         for chapter_id in [*story_ids, None]:
@@ -103,6 +109,10 @@ def select_frame(manifest: dict, chapters: list[dict], brand: str) -> tuple[floa
                 if chapter_id is not None and scene.get("chapter_id") != chapter_id:
                     continue
                 start = float(scene.get("start_seconds_in_episode") or 0.0)
+                if scene.get("chapter_id") in chapter_starts:
+                    start = chapter_starts[scene["chapter_id"]] + float(
+                        scene.get("start_seconds_in_chapter") or 0.0
+                    )
                 duration = float(scene.get("duration_seconds") or 0.0)
                 return start + duration / 2, scene.get("chapter_id")
     total = float(manifest.get("total_duration_seconds") or 0.0)

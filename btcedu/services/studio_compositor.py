@@ -550,7 +550,9 @@ def camera_move_for(request: StudioCompositeRequest) -> CameraMove | None:
     """The camera move this scene opens with, if the studio defines one for it."""
     manifest = request.manifest
     move = manifest.moves.get(request.template_id) if request.template_id else None
-    if move is None or not request.avatar_clip or manifest.alpha_mode != ALPHA_MODE_WEBM:
+    if move is None or not move.travel:
+        return None
+    if not request.avatar_clip or manifest.alpha_mode != ALPHA_MODE_WEBM:
         return None
     # A moving medium cannot be frozen into the wall; such scenes keep the plain shot.
     if request.display_media is not None and request.display_media.kind != ASSET_KIND_IMAGE:

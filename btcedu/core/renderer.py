@@ -87,6 +87,12 @@ def _intro_sequence_fingerprint(render_cfg: dict) -> dict | None:
         "credits_sha256": _file_sha256(credits),
         "date_text": str(render_cfg.get("intro_date_text") or ""),
         "date_at": float(render_cfg.get("intro_date_at") or 0.0),
+        **(
+            {"date_until": float(render_cfg["intro_date_until"])}
+            if render_cfg.get("intro_date_until")
+            else {}
+        ),
+        **({"cut_to_opening": True} if render_cfg.get("intro_cut_to_opening") else {}),
     }
 
 
@@ -394,6 +400,8 @@ def render_video(
     _eff_music_bed = str(_rc("music_bed", getattr(settings, "render_music_bed", "")))
     _eff_intro_date_text = str(_rc("intro_date_text", "") or "")
     _eff_intro_date_at = float(_rc("intro_date_at", 0.0) or 0.0)
+    _eff_intro_date_until = float(_rc("intro_date_until", 0.0) or 0.0)
+    _eff_intro_cut = bool(_rc("intro_cut_to_opening", False))
 
     # Resolve paths
     chapters_path = Path(settings.outputs_dir) / episode_id / "chapters.json"
@@ -918,6 +926,9 @@ def render_video(
             fade_out_dur = 0.0
             if chapter.transitions.in_transition.value in ("fade", "dissolve"):
                 fade_in_dur = settings.render_transition_duration
+            # A title sequence that ends in the studio hands over on the same picture.
+            if _ch_idx == 1 and _intro_video_snapshot is not None and _eff_intro_cut:
+                fade_in_dur = 0.0
             if chapter.transitions.out_transition.value in ("fade", "dissolve"):
                 fade_out_dur = settings.render_transition_duration
 
@@ -1262,6 +1273,7 @@ def render_video(
                         _eff_intro_date_text.replace("{date}", _ep_date) if _ep_date else ""
                     ),
                     date_at=_eff_intro_date_at,
+                    date_until=_eff_intro_date_until,
                     font=_eff_font or settings.render_font,
                     resolution=settings.render_resolution,
                     fps=settings.render_fps,

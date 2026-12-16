@@ -28,16 +28,16 @@ class TestAlmanya24Profile:
         assert config.engine == "avatar_6_lipsync"
         assert config.featured_engine == "avatar_6_standard"
         assert config.featured_templates == ("studio_opening_wide", "studio_closing")
-        assert config.featured_cost_per_second_usd == 0.0163
+        assert config.featured_cost_per_second_usd == 0.0065
         assert config.provider == "heygen"
         assert config.avatar_type == "studio_avatar"
 
     def test_price_is_the_measured_web_credit_rate(self, settings):
         config = resolve_anchor_config("tagesschau_tr", settings)
 
-        # Pro plan credits (49 USD / 1,000), ~1 credit per 15 s of Avatar III.
+        # Pro plan credits (0.018 EUR = 0.0193 USD each), ~1 credit per 15 s of Lipsync.
         assert config.submit_via == "web"
-        assert config.cost_per_second_usd == 0.0033
+        assert config.cost_per_second_usd == 0.0013
         assert config.cost_source
         assert config.cost_checked_on
 
@@ -45,11 +45,11 @@ class TestAlmanya24Profile:
         config = resolve_anchor_config("tagesschau_tr", settings)
 
         # A normal bulletin needs 150-200 s of presenter.
-        assert round(150 * config.cost_per_second_usd, 2) == 0.49
-        assert round(200 * config.cost_per_second_usd, 2) == 0.66
+        assert 150 * config.cost_per_second_usd == pytest.approx(0.195)
+        assert 200 * config.cost_per_second_usd == pytest.approx(0.26)
         assert 200 * config.cost_per_second_usd < config.max_cost_usd
         # ... and the limit still bites well before an implausible episode.
-        assert 2500 * config.cost_per_second_usd > config.max_cost_usd
+        assert 6000 * config.cost_per_second_usd > config.max_cost_usd
 
     def test_web_ordering_composites_a_transparent_presenter(self, settings):
         config = resolve_anchor_config("tagesschau_tr", settings)

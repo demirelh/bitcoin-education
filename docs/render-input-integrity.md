@@ -164,6 +164,11 @@ Details worth knowing:
   produced in imagegen; animated weather videos are produced during render
   from the actual TTS duration and their exact output path is admitted before
   ffmpeg consumes it as topic media.
+* The title-sequence wall switch (`btcedu/core/intro_wall.py`) calls ffmpeg
+  directly too. It reads the profile's `intro_wall_*` files and the studio plates
+  and writes only the render's own `render/inputs/intro_sequence.mp4`, which then
+  passes the guard as an intermediate. Its measurement binds those files by
+  SHA-256, and the render hash includes them.
 
 Covered by `tests/test_render_guard.py`.
 

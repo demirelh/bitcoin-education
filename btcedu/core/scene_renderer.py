@@ -61,6 +61,7 @@ from btcedu.core.scene_planner import (
 from btcedu.core.studio_manifest import (
     ALPHA_MODE_OPAQUE,
     ALPHA_MODE_WEBM,
+    ASSET_KIND_IMAGE,
     StudioManifest,
     StudioManifestError,
     load_studio_manifest,
@@ -70,6 +71,7 @@ from btcedu.core.studio_manifest import (
 from btcedu.core.studio_media import (
     DisplayMediaUnavailableError,
     ResolvedMedia,
+    classify_media,
     composite_content_hash,
     media_digest,
     resolve_scene_media,
@@ -937,6 +939,30 @@ def _resolve_display_media(ctx: SceneRenderContext, scene: Scene):
         raise SceneRenderError(
             f"Scene {scene.scene_id} has no topic medium to show: {exc}"
         ) from exc
+
+
+def opening_wall_picture(ctx: SceneRenderContext | None) -> tuple | None:
+    """The opening shot's wall picture as framed there (``DisplayMedia``) and its still plate."""
+    if ctx is None or ctx.studio is None:
+        return None
+    for scene in ctx.scenes:
+        if scene.template_id != TEMPLATE_OPENING or not shows_presenter(ctx, scene):
+            continue
+        try:
+            media = _resolve_display_media(ctx, scene)
+        except SceneRenderError:
+            return None
+        plate = template_background(ctx.studio, scene.template_id) or str(
+            ctx.studio.asset_path(ctx.studio.background)
+        )
+        try:
+            still = classify_media(plate) == ASSET_KIND_IMAGE
+        except DisplayMediaUnavailableError:
+            still = False
+        if media is None or media.kind != ASSET_KIND_IMAGE or not still:
+            return None
+        return media.for_monitor(ctx.studio, scene.display_fit_mode), Path(plate)
+    return None
 
 
 def _marker_path(shot_path: Path) -> Path:

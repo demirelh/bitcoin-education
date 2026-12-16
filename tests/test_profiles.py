@@ -222,7 +222,7 @@ class TestProfileRegistry:
         assert anchor["submit_via"] == "web"
         assert anchor["output_format"] == "webm"
         assert anchor["studio_mode"] == "composite"
-        assert anchor["cost_per_second_usd"] == 0.0033
+        assert anchor["cost_per_second_usd"] == 0.0013
         assert anchor["max_cost_usd"] == 7.0
         assert [look["active"] for look in anchor["looks"]] == [True]
         render = news.stage_config["render"]

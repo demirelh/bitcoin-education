@@ -93,7 +93,74 @@ def _intro_sequence_fingerprint(render_cfg: dict) -> dict | None:
             else {}
         ),
         **({"cut_to_opening": True} if render_cfg.get("intro_cut_to_opening") else {}),
+        **(
+            {"wall": {key: _file_sha256(str(path)) for key, path in wall.items()}}
+            if (wall := _intro_wall_assets(render_cfg, quiet=True))
+            else {}
+        ),
     }
+
+
+_INTRO_WALL_KEYS = ("intro_wall_base", "intro_wall_shot", "intro_wall_mask", "intro_wall_meta")
+#: The rebuild takes about 80 s on the Pi; a hang must not hold up the evening render.
+INTRO_WALL_TIMEOUT_SECONDS = 600
+
+
+def _intro_wall_assets(render_cfg: dict, quiet: bool = False) -> dict[str, Path] | None:
+    """The measured studio shot that lets the title sequence show the day's picture."""
+    paths = {key: str(render_cfg.get(key) or "") for key in _INTRO_WALL_KEYS}
+    if not any(paths.values()):
+        return None
+    missing = [f"{key}={value!r}" for key, value in paths.items() if not Path(value).is_file()]
+    if missing:
+        if not quiet:
+            logger.warning("Title sequence keeps its stored wall picture: %s", ", ".join(missing))
+        return None
+    return {key: Path(value) for key, value in paths.items()}
+
+
+def _put_opening_picture_on_intro_wall(
+    render_cfg: dict, scene_ctx, snapshot: Path, font: str, settings: Settings
+) -> None:
+    """Rebuild the title sequence so its studio wall shows the opening shot's picture.
+
+    Any failure keeps the stored sequence: the wall then changes at the cut, the
+    programme is not held up for it.
+    """
+    assets = _intro_wall_assets(render_cfg)
+    if assets is None:
+        return
+    from btcedu.core.scene_renderer import opening_wall_picture
+
+    opening = opening_wall_picture(scene_ctx)
+    notice = str((scene_ctx.ai_disclosure or {}).get("text") or "") if scene_ctx else ""
+    if opening is None or not notice or scene_ctx.studio.shadow_layer is None:
+        logger.warning("Title sequence keeps its stored wall picture: no opening picture")
+        return
+    media, plate = opening
+    from btcedu.core.intro_wall import build_intro_with_wall
+
+    try:
+        build_intro_with_wall(
+            sequence=Path(str(render_cfg.get("intro_video") or "")),
+            base=assets["intro_wall_base"],
+            shot=assets["intro_wall_shot"],
+            mask=assets["intro_wall_mask"],
+            meta=assets["intro_wall_meta"],
+            studio=scene_ctx.studio,
+            plate=plate,
+            picture=Path(media.path),
+            output=snapshot,
+            notice_text=notice,
+            font=font,
+            fit_mode=media.fit_mode,
+            focus_point=media.focus_point,
+            crf=settings.render_crf,
+            preset=settings.render_preset,
+            timeout_seconds=min(settings.render_timeout_segment, INTRO_WALL_TIMEOUT_SECONDS),
+        )
+    except Exception as exc:  # noqa: BLE001 - a cosmetic rebuild never stops the render
+        logger.warning("Title sequence keeps its stored wall picture: %s", exc)
 
 
 def _output_resolution(render_cfg: dict, settings: Settings) -> str | None:
@@ -688,6 +755,14 @@ def render_video(
         # absence is the ordinary case for every older episode, for D-ID and for
         # the Bitcoin podcast, and then nothing below this line changes.
         scene_ctx = _load_scene_context(base_dir, settings, episode, image_manifest, tts_manifest)
+        if _intro_video_snapshot is not None and not settings.dry_run:
+            _put_opening_picture_on_intro_wall(
+                _render_cfg,
+                scene_ctx,
+                _intro_video_snapshot,
+                _eff_font or settings.render_font,
+                settings,
+            )
         if _eff_topic_intro_enabled and not _eff_topic_intro_with_presenter:
             from btcedu.core.scene_renderer import is_studio_scene
 

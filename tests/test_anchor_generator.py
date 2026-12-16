@@ -417,7 +417,7 @@ class TestHeyGenProfileIntegration:
         assert config.avatar_type == "studio_avatar"
         assert config.submit_via == "web"
         assert config.output_format == "webm"
-        assert config.cost_per_second_usd == 0.0033
+        assert config.cost_per_second_usd == 0.0013
         assert config.max_cost_usd == 7.0
 
     def test_dry_run_follows_the_profile_into_alpha_webm(
@@ -439,7 +439,7 @@ class TestHeyGenProfileIntegration:
         assert manifest["anchor_provider"] == "heygen"
         assert manifest["engine"] == "avatar_6_lipsync"
         assert manifest["output_format"] == "webm"
-        assert manifest["cost_per_second_usd"] == 0.0033
+        assert manifest["cost_per_second_usd"] == 0.0013
         assert manifest["max_cost_usd"] == 7.0
         assert segment["provider"] == "heygen"
         assert segment["provider_job_id"] == "dry-run"

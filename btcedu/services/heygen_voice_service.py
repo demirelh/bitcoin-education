@@ -40,8 +40,9 @@ DEFAULT_LANGUAGE = "tr"
 DEFAULT_EXPRESSIVENESS_BOOST = 0.0
 DEFAULT_MAX_CONCURRENT_REQUESTS = 2
 
-# HeyGen Pro plan: 49 USD / 1,000 credits = 0.049 USD per credit (~1 credit/min, min 1/call).
-OAUTH_CREDIT_USD = 0.049
+# HeyGen Pro plan: 0.018 EUR = 0.0193 USD per credit (ECB 2026-12-15), rounded up;
+# ~1 credit/min, min 1/call.
+OAUTH_CREDIT_USD = 0.0194
 OAUTH_CHARS_PER_CREDIT = 900
 # Published v3 API estimate per 1,000 characters.
 API_COST_PER_1K_CHARS = {

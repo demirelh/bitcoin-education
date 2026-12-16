@@ -279,6 +279,10 @@ _PROFILE_ASSET_KEYS = (
     "intro_video",
     "intro_music",
     "intro_credits",
+    "intro_wall_base",
+    "intro_wall_shot",
+    "intro_wall_mask",
+    "intro_wall_meta",
 )
 
 

@@ -23,8 +23,8 @@ def _fake_mp3() -> bytes:
 
 def test_compute_heygen_tts_cost():
     assert compute_heygen_tts_cost(0, auth_mode="oauth") == 0.0
-    assert compute_heygen_tts_cost(300, auth_mode="oauth") == 0.049
-    assert compute_heygen_tts_cost(1200, auth_mode="oauth") == 0.098
+    assert compute_heygen_tts_cost(300, auth_mode="oauth") == 0.0194
+    assert compute_heygen_tts_cost(1200, auth_mode="oauth") == 0.0388
     assert compute_heygen_tts_cost(1000, auth_mode="api_key", model="heygen-voice-1") == 0.015
     assert compute_heygen_tts_cost(1000, auth_mode="api_key", model="heygen-voice-1-turbo") == 0.004
     assert (
@@ -206,13 +206,13 @@ def test_tts_budget_uses_heygen_cost_fn():
     from btcedu.services.errors import PipelineError
 
     budget = _TTSBudget(
-        tts_budget=0.08,
+        tts_budget=0.03,
         episode_limit=5.0,
         prior_episode_cost=lambda: 0.0,
         cost_fn=lambda chars: compute_heygen_tts_cost(chars, auth_mode="oauth"),
     )
-    budget.reserve(0, 300)  # 0.049 <= 0.08
+    budget.reserve(0, 300)  # 0.0194 <= 0.03
     budget.settle(300)
-    assert budget.spent == pytest.approx(0.049)
+    assert budget.spent == pytest.approx(0.0194)
     with pytest.raises(PipelineError, match="TTS credit budget exceeded"):
-        budget.reserve(300, 300)  # 0.098 > 0.08
+        budget.reserve(300, 300)  # 0.0388 > 0.03

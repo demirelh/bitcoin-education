@@ -286,13 +286,14 @@ stage_config:
     # budget estimates stay auditable. Must be > 0 — a missing, null or
     # non-positive rate would make the budget preflight useless and therefore
     # blocks activation. 4K is priced differently and is not this rate.
-    # Web ordering: Pro plan 49 USD / 1,000 credits; Avatar III used 1 credit
-    # for 8 s and 2 credits for 30 s (measured 2026-12-01), so ~1 credit per 15 s.
-    cost_per_second_usd: 0.0033
-    featured_cost_per_second_usd: 0.0163
-    cost_source: "HeyGen Pro web plan, 49 USD per 1,000 credits; Avatar 6 Lipsync ~1 credit/15 s, Standard ~5 credits/15 s"
-    cost_checked_on: "2026-12-14"
-    # Hard stage budget. At 0.0167 USD/s this allows roughly seven minutes of
+    # Web ordering: Pro plan, 2,000 credits a month at 0.018 EUR per credit
+    # (0.0193 USD at the ECB rate of 2026-12-15, 1.0733). Lipsync ~1 credit per
+    # 15 s, Standard ~5 credits per 15 s; rates rounded up.
+    cost_per_second_usd: 0.0013
+    featured_cost_per_second_usd: 0.0065
+    cost_source: "HeyGen Pro web plan, 0.018 EUR (0.0193 USD) per credit, 2,000 credits/month; Avatar 6 Lipsync ~1 credit/15 s, Standard ~5 credits/15 s"
+    cost_checked_on: "2026-12-16"
+    # Hard stage budget. At 0.0065 USD/s this allows roughly eighteen minutes of
     # presenter, against the 150-200 s a normal bulletin needs — a net for
     # runaway episodes, not an everyday brake.
     max_cost_usd: 7.0
@@ -398,11 +399,17 @@ stage_config:
     # replaces the drawn card; without the file the card above is used. The music
     # runs on ducked under the opening words. Credits go into the description.
     # ... followed by a 10 s Seedance 2.5 shot into the studio that ends exactly on
-    # the opening medium shot (studio move `travel: false`, fixed wall picture
-    # `opening_display_media`); the date fades out first. Source of that shot:
-    # Seedance 2.5 via HeyGen, first/last frame; prompt and provenance in
-    # intro_sequence_studio.provenance.md next to the file.
+    # the opening medium shot (studio move `travel: false`); the date fades out
+    # first. Source of that shot: Seedance 2.5 via HeyGen, first/last frame; prompt
+    # and provenance in intro_sequence_studio.provenance.md next to the file.
     intro_video: "data/assets/tagesschau_tr/intro3d/intro_sequence_studio.mp4"
+    # Each render rebuilds that sequence so the wall dissolves to the day's opening
+    # picture once the camera is still (measured by scripts/build_intro_wall.py).
+    # Without these files the stored sequence above is used unchanged.
+    intro_wall_base: "data/assets/tagesschau_tr/intro3d/intro_sequence.mp4"
+    intro_wall_shot: "data/assets/tagesschau_tr/intro3d/studio_wall/studio_shot.mp4"
+    intro_wall_mask: "data/assets/tagesschau_tr/intro3d/studio_wall/studio_shot_wall.mkv"
+    intro_wall_meta: "data/assets/tagesschau_tr/intro3d/studio_wall/studio_shot_wall.json"
     intro_music: "data/assets/tagesschau_tr/intro3d/music/v2_A_orchestral.mp3"
     intro_date_text: "GÜNÜN HABERLERİ · {date}"
     intro_date_at: 14.16

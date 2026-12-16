@@ -120,7 +120,7 @@ def _anchor_block(studio_dir: Path, rights_file: Path, **overrides) -> dict:
         "cost_per_second_usd": 0.0167,
         "cost_source": "HeyGen price list",
         "cost_checked_on": "2026-09-05",
-        "max_cost_usd": 7.0,
+        "max_cost_usd": 3.0,
         "max_concurrent_jobs": 4,
         "rotation_strategy": "least_recently_used",
         "looks": [
@@ -312,11 +312,11 @@ class TestConfigurationFaults:
 
         assert _status(report, "config.cost_rate_plausible") == STATUS_WARNING
 
-    def test_the_anchor_budget_is_expected_to_be_seven_dollars(self, world):
+    def test_the_anchor_budget_is_expected_to_be_three_dollars(self, world):
         report = _run(world)
         assert _status(report, "config.stage_budget_expected") == STATUS_PASS
 
-        world["state"]["anchor"]["max_cost_usd"] = 3.0
+        world["state"]["anchor"]["max_cost_usd"] = 7.0
         assert _status(_run(world), "config.stage_budget_expected") == STATUS_WARNING
 
     def test_a_zero_stage_budget_blocks(self, world):

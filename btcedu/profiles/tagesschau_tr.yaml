@@ -293,10 +293,10 @@ stage_config:
     featured_cost_per_second_usd: 0.0065
     cost_source: "HeyGen Pro web plan, 0.018 EUR (0.0193 USD) per credit, 2,000 credits/month; Avatar 6 Lipsync ~1 credit/15 s, Standard ~5 credits/15 s"
     cost_checked_on: "2026-12-16"
-    # Hard stage budget. At 0.0065 USD/s this allows roughly eighteen minutes of
-    # presenter, against the 150-200 s a normal bulletin needs — a net for
-    # runaway episodes, not an everyday brake.
-    max_cost_usd: 7.0
+    # Hard stage budget, about 155 credits (operator, 2026-12-16). Even all at the
+    # Standard rate (0.0065 USD/s) that is over seven minutes of presenter, against
+    # the 150-200 s a normal bulletin needs — a net for runaway episodes.
+    max_cost_usd: 3.0
     # No HeyGen concurrency figure has been confirmed for this account, so the
     # cap stays conservative: three generations in flight cuts a nine-chapter
     # bulletin's anchor stage to roughly a third of the sequential time while

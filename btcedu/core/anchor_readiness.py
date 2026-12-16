@@ -53,11 +53,11 @@ EXIT_BLOCKED = 2
 EXIT_USAGE = 3
 
 #: The hard stage budget the ALMANYA24 profile is expected to carry.
-EXPECTED_ANCHOR_MAX_COST_USD = 7.0
+EXPECTED_ANCHOR_MAX_COST_USD = 3.0
 
 #: A rate outside this range is almost certainly a typo — a decimal point in the
-#: wrong place turns a seven-dollar ceiling into a seventy-cent or a
-#: seven-hundred-dollar one, and neither is noticed until the invoice.
+#: wrong place turns a three-dollar ceiling into a thirty-cent or a
+#: three-hundred-dollar one, and neither is noticed until the invoice.
 PLAUSIBLE_COST_PER_SECOND = (0.001, 0.5)
 
 

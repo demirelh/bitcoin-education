@@ -25,7 +25,7 @@ and no provider is contacted.
 
 | Area | What it establishes |
 |---|---|
-| `configuration` | provider is `heygen`, engine is exactly `avatar_iii`, the cost rate is positive, the anchor stage budget is 7 USD and not larger than the episode budget, the look pool has unique, active, non-placeholder ids, and no invented global avatar id is being relied on |
+| `configuration` | provider is `heygen`, engine is exactly `avatar_iii`, the cost rate is positive, the anchor stage budget is 3 USD and not larger than the episode budget, the look pool has unique, active, non-placeholder ids, and no invented global avatar id is being relied on |
 | `studio` | the production manifest exists and validates, every referenced asset is present, readable and inside the asset directory, the frame size and fps match the renderer, the display zone and safe areas are usable, and the opaque mode has a presenter-free zone or an occlusion mask |
 | `ffmpeg` | `ffmpeg` and `ffprobe` are present and the filters the selected mode needs are available; in alpha mode, that alpha can be *decoded* (production never encodes alpha — HeyGen supplies the WebM and the output is H.264) |
 | `pipeline` | `sceneplan` runs before `anchorgen`, `anchorgen` before `render`, the presenter assignment is configurable, the avatar job table and its migration exist, publishing is private with `auto_publish=false`, and the remote renderer can carry the studio assets |

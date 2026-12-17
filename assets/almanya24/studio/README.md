@@ -47,7 +47,7 @@ start. That is the intended behaviour.
 | `shadow_layer` | Optional contact shadow drawn under the presenter. |
 | `foreground_layer` | Optional desk or foreground drawn over the presenter. |
 | `occlusion_mask` | Required in `opaque_mp4` mode when the display zone is *not* presenter-free. |
-| `opening_display_media` | Optional fixed wall picture for the opening shot, for a title sequence that ends on a wall it cannot change. ALMANYA24 leaves it unset: its title sequence shows the day's picture on the wall (`intro_wall_*` in the profile, `btcedu/core/intro_wall.py`). |
+| `opening_display_media` | Optional fixed wall picture for the opening shot, for a title sequence that ends on a wall it cannot change. ALMANYA24 leaves it unset: its title sequence ends on a second camera and cuts to the main camera, so the opening wall may show the day's picture. |
 | `fallback_display_media` | Shown when a scene has no topic medium. Without it the studio is not ready. |
 | `logo_zone` | Where the channel logo sits. |
 | `safe_areas` | `lower_third`, `ticker`, `subtitle`. The display zone may not overlap any of them. |
@@ -71,11 +71,11 @@ chapter marks start that much later. `travel: false` keeps that lead-in but
 skips the flight: the scene opens on the plain medium shot, because the title
 sequence already ends with its own camera move into the studio.
 
-ALMANYA24's `cameras.studio_opening_wide` opens 25 % closer on the presenter's
-head and shoulders and eases back to the medium shot over 1.6 s. The title
-sequence (the stored one and every rebuild) pushes into that same framing in
-its last seconds and the renderer dissolves it into the opening's first frame,
-so the presenter's pose (her hands are out of frame there) never jumps at the cut.
+With a `pull` on `cameras.studio_opening_wide`, a title sequence rebuilt by
+`btcedu/core/intro_wall.py` pushes into that closer framing in its last seconds
+and the renderer dissolves it into the opening's first frame. ALMANYA24 sets no
+pull: its title sequence ends on a second camera following the presenter, and
+the programme cuts to the main camera during her turn.
 
 The compositor renders this scene frame by frame with Pillow (sub-pixel
 camera, eased) and encodes it with the narration as the only audio. An ffmpeg

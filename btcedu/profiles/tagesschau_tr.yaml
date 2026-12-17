@@ -398,24 +398,17 @@ stage_config:
     # 3D title sequence (cube montage cut to the music's bar grid, then the logo)
     # replaces the drawn card; without the file the card above is used. The music
     # runs on ducked under the opening words. Credits go into the description.
-    # ... followed by a 10 s Seedance 2.5 shot into the studio that ends exactly on
-    # the opening medium shot (studio move `travel: false`); the date fades out
-    # first. Source of that shot: Seedance 2.5 via HeyGen, first/last frame; prompt
-    # and provenance in intro_sequence_studio.provenance.md next to the file.
-    intro_video: "data/assets/tagesschau_tr/intro3d/intro_sequence_studio.mp4"
-    # Each render rebuilds that sequence from a second take of the same shot with a
-    # green-screen wall, which carries the day's opening picture through the whole
-    # camera move (measured once by scripts/build_intro_wall.py).
-    # Without these files the stored sequence above is used unchanged.
-    intro_wall_base: "data/assets/tagesschau_tr/intro3d/intro_sequence.mp4"
-    intro_wall_shot: "data/assets/tagesschau_tr/intro3d/studio_wall/studio_shot.mp4"
-    intro_wall_mask: "data/assets/tagesschau_tr/intro3d/studio_wall/studio_shot_wall.mkv"
-    intro_wall_meta: "data/assets/tagesschau_tr/intro3d/studio_wall/studio_shot_wall.json"
+    # ... followed by a Steadicam shot (a second camera) that follows the presenter
+    # from behind into the studio; the programme cuts to the main camera during her
+    # turn, so the two generated presenters are never compared face to face. The
+    # date fades out first. Source: Seedance 2.5 Flash via HeyGen, reference mode;
+    # prompt and provenance in intro_sequence_follow.provenance.md next to the file.
+    intro_video: "data/assets/tagesschau_tr/intro3d/intro_sequence_follow.mp4"
     intro_music: "data/assets/tagesschau_tr/intro3d/music/v2_A_orchestral.mp3"
     intro_date_text: "GÜNÜN HABERLERİ · {date}"
     intro_date_at: 14.16
     intro_date_until: 15.3
-    # No fade from black into the opening: the sequence ends on its first frame.
+    # A camera cut into the opening, no fade from black.
     intro_cut_to_opening: true
     intro_credits: "data/assets/tagesschau_tr/intro3d/intro_sequence.credits.json"
     topic_intro_enabled: true

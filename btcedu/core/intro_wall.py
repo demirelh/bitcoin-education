@@ -8,8 +8,8 @@ the wide studio plate lies in each frame. Here the episode's picture is put on
 that plate exactly as the opening shot frames it, so it moves with the panels
 and the cut into the opening finds the same wall. Its last seconds ease into the
 closer framing the opening scene starts on (the opening camera's ``pull``), so
-the renderer's dissolve into that scene changes only the presenter's pose. The
-stored sequence ends the same way, so its fallback cut needs no other handover.
+the renderer's dissolve into that scene changes only the presenter's pose. A
+stored sequence paired with this rebuild must end the same way.
 """
 
 from __future__ import annotations

@@ -159,9 +159,19 @@ def _put_opening_picture_on_intro_wall(
 
 
 def _opening_handover(
-    timeline_parts: list[dict], segment_paths: list[str], render_dir: Path
+    scene_ctx, timeline_parts: list[dict], segment_paths: list[str], render_dir: Path
 ) -> dict:
-    """Arguments that dissolve the rebuilt title sequence into the programme's first frame."""
+    """Arguments that dissolve the title sequence into the programme's first frame.
+
+    Only when the opening camera pulls back: the sequence then ends on that closer
+    framing. Any other handover is a plain camera cut.
+    """
+    from btcedu.core.scene_planner import TEMPLATE_OPENING
+
+    studio = scene_ctx.studio if scene_ctx is not None else None
+    camera = studio.cameras.get(TEMPLATE_OPENING) if studio is not None else None
+    if camera is None or camera.pull <= 0:
+        return {}
     if not timeline_parts or timeline_parts[0].get("kind") != "chapter":
         return {}
     from btcedu.core.intro_wall import HANDOVER_SECONDS
@@ -1354,9 +1364,8 @@ def render_video(
             if hasattr(episode, "published_at") and episode.published_at:
                 _ep_date = episode.published_at.strftime("%d.%m.%Y")
             if _intro_video_snapshot is not None:
-                # Stored or rebuilt, the sequence ends on the framing the opening starts with.
                 _handover = (
-                    _opening_handover(timeline_parts, segment_abs_paths, render_dir)
+                    _opening_handover(scene_ctx, timeline_parts, segment_abs_paths, render_dir)
                     if _eff_intro_cut and not settings.dry_run
                     else {}
                 )

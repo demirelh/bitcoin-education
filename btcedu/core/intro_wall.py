@@ -6,7 +6,10 @@ the wall in every frame (presenter, desk and ceiling stay; the take's panel
 seams key out with the green), the shot with the green taken out, and where
 the wide studio plate lies in each frame. Here the episode's picture is put on
 that plate exactly as the opening shot frames it, so it moves with the panels
-and the cut into the opening finds the same wall.
+and the cut into the opening finds the same wall. Its last seconds ease into the
+closer framing the opening scene starts on (the opening camera's ``pull``), so
+the renderer's dissolve into that scene changes only the presenter's pose. The
+stored sequence ends the same way, so its fallback cut needs no other handover.
 """
 
 from __future__ import annotations
@@ -33,6 +36,9 @@ SURROUND_LEVEL = 0.55
 #: Softens the wide plate's seams to the opening layer's look (measured on both).
 SEAM_BLUR = 3
 SEAM_GAIN = 1.9
+#: The push into the opening's closer framing, then the hold the dissolve runs over.
+PUSH_IN_SECONDS = 1.2
+HANDOVER_SECONDS = 0.6
 
 
 class IntroWallError(RuntimeError):
@@ -199,6 +205,26 @@ def _seam_layer(studio, plate: Path, origin_x: int, origin_y: int) -> Image.Imag
     return layer
 
 
+def _push_in(studio, size: tuple[int, int], frames: int, fps: int) -> dict[int, tuple]:
+    """Source windows of the shot's last frames, easing into the framing the opening opens on."""
+    from btcedu.core.scene_planner import TEMPLATE_OPENING
+    from btcedu.services.studio_compositor import _ease
+
+    camera = studio.cameras.get(TEMPLATE_OPENING)
+    if camera is None or camera.pull <= 0:
+        return {}
+    ramp = round(PUSH_IN_SECONDS * fps)
+    first = max(0, frames - ramp - round(HANDOVER_SECONDS * fps))
+    full = (0.0, 0.0, float(size[0]), float(size[1]))
+    target = camera.window(1 + camera.pull)
+    return {
+        n: tuple(
+            a + (b - a) * _ease((n - first + 1) / ramp) for a, b in zip(full, target, strict=True)
+        )
+        for n in range(first, frames)
+    }
+
+
 def _opening_plate(studio) -> Path:
     from btcedu.core.scene_planner import TEMPLATE_OPENING
 
@@ -235,8 +261,6 @@ def build_intro_with_wall(
     studio,
     picture: Path,
     output: Path,
-    notice_text: str,
-    font: str,
     fit_mode: str = "cover",
     focus_point: tuple[float, float] = (0.5, 0.5),
     crf: int = 16,
@@ -248,12 +272,6 @@ def build_intro_with_wall(
     ``sequence`` is the stored title sequence the measurement belongs to; it is
     only compared, so a replaced sequence is never paired with an old measurement.
     """
-    from btcedu.services.ffmpeg_service import (
-        OverlaySpec,
-        _build_drawtext_filter,
-        find_font_path,
-    )
-
     data = json.loads(Path(meta).read_text(encoding="utf-8"))
     _check_measurement(
         data, studio, {"sequence": sequence, "base": base, "shot": shot, "mask": mask}
@@ -264,34 +282,17 @@ def build_intro_with_wall(
     if len(placements) != total_frames:
         raise IntroWallError("the measurement has no placement for every frame")
     canvas = _wall_canvas(data, studio, _opening_plate(studio), picture, fit_mode, focus_point)
+    size = (width, height)
+    closing = _push_in(studio, size, total_frames, fps)
 
-    base_seconds = _duration(base)
-    offset = round(base_seconds - CROSSFADE_SECONDS, 3)
-    total = round(offset + total_frames / fps, 3)
-    notice = _build_drawtext_filter(
-        OverlaySpec(
-            text=notice_text,
-            overlay_type="ai_notice",
-            fontsize=28,
-            fontcolor="white",
-            font=font,
-            position="top_left_label",
-            start=round(base_seconds, 3),
-            end=total,
-            boxcolor="black@0.45",
-            boxborderw=8,
-        ),
-        find_font_path(font),
-    )
+    offset = round(_duration(base) - CROSSFADE_SECONDS, 3)
     graph = (
         f"[0:v]fps={fps},format=yuv420p,settb=AVTB[a];"
         f"[1:v]format=yuv420p,settb=AVTB[b];"
-        f"[a][b]xfade=transition=fade:duration={CROSSFADE_SECONDS}:offset={offset},"
-        f"{notice}[v]"
+        f"[a][b]xfade=transition=fade:duration={CROSSFADE_SECONDS}:offset={offset}[v]"
     )
     output.parent.mkdir(parents=True, exist_ok=True)
     partial = output.with_name(output.stem + ".part.mp4")
-    size = (width, height)
     processes: list[subprocess.Popen] = []
     expired = threading.Event()
 
@@ -320,7 +321,7 @@ def build_intro_with_wall(
             mask_in = _decoder(mask, "gray")
             processes.append(mask_in)
             watchdog.start()
-            for coefficients in placements:
+            for index, coefficients in enumerate(placements):
                 fore = shot_in.stdout.read(width * height * 3)
                 key = mask_in.stdout.read(width * height)
                 if len(fore) < width * height * 3 or len(key) < width * height:
@@ -334,6 +335,10 @@ def build_intro_with_wall(
                     Image.frombuffer("RGB", size, fore, "raw", "RGB", 0, 1),
                     ImageChops.multiply(shown, Image.merge("RGB", (wall_key,) * 3)),
                 )
+                if index in closing:
+                    frame = frame.transform(
+                        size, Image.Transform.EXTENT, closing[index], Image.Resampling.BICUBIC
+                    )
                 encoder.stdin.write(frame.tobytes())
                 written += 1
             encoder.stdin.close()

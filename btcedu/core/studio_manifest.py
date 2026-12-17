@@ -140,6 +140,8 @@ class Camera:
     """A virtual camera: the part of the studio frame one scene template shows.
 
     ``push`` is the extra zoom reached by the end of the shot (0.04 = 4 %).
+    ``pull`` opens the shot that much closer around ``pull_focus`` (frame pixels)
+    and eases back to the crop over ``pull_seconds``.
     ``display`` false keeps the wall empty, for close shots that would cut it.
     ``background_blur`` softens the studio behind the presenter (gblur sigma in
     studio pixels) like a tight lens; it holds for the whole shot, cut or not.
@@ -149,6 +151,20 @@ class Camera:
     push: float = 0.0
     display: bool = True
     background_blur: float = 0.0
+    pull: float = 0.0
+    pull_seconds: float = 0.0
+    pull_focus: tuple[float, float] | None = None
+
+    def window(self, zoom: float) -> tuple[float, float, float, float]:
+        """Left, top, right and bottom of the crop magnified ``zoom`` times about its focus."""
+        crop = self.crop
+        fx, fy = self.pull_focus or (crop.x + crop.width / 2, crop.y + crop.height / 2)
+        return (
+            fx - (fx - crop.x) / zoom,
+            fy - (fy - crop.y) / zoom,
+            fx + (crop.right - fx) / zoom,
+            fy + (crop.bottom - fy) / zoom,
+        )
 
 
 @dataclass(frozen=True)
@@ -437,8 +453,37 @@ def _parse_cameras(data, frame: Rect) -> dict[str, Camera]:
         blur = _as_float(raw.get("background_blur", 0.0), f"{context}.background_blur")
         if not 0.0 <= blur <= 8.0:
             raise StudioManifestError(f"{context}.background_blur must be within 0..8")
+        pull = _as_float(raw.get("pull", 0.0), f"{context}.pull")
+        if not 0.0 <= pull <= 0.5:
+            raise StudioManifestError(f"{context}.pull must be within 0..0.5")
+        pull_seconds, pull_focus = 0.0, None
+        if pull > 0:
+            if push > 0:
+                raise StudioManifestError(f"{context} cannot both pull and push")
+            pull_seconds = _as_float(
+                _require(raw, "pull_seconds", context), f"{context}.pull_seconds"
+            )
+            if not 0.2 <= pull_seconds <= 6.0:
+                raise StudioManifestError(f"{context}.pull_seconds must be within 0.2..6")
+            focus = _require(raw, "pull_focus", context)
+            if not isinstance(focus, dict):
+                raise StudioManifestError(f"{context}.pull_focus must be an object")
+            pull_focus = tuple(
+                _as_float(_require(focus, axis, f"{context}.pull_focus"), f"{context}.{axis}")
+                for axis in ("x", "y")
+            )
+            if not (
+                crop.x <= pull_focus[0] <= crop.right and crop.y <= pull_focus[1] <= crop.bottom
+            ):
+                raise StudioManifestError(f"{context}.pull_focus must lie inside the crop")
         cameras[str(template_id)] = Camera(
-            crop=crop, push=push, display=display, background_blur=blur
+            crop=crop,
+            push=push,
+            display=display,
+            background_blur=blur,
+            pull=pull,
+            pull_seconds=pull_seconds,
+            pull_focus=pull_focus,
         )
     return cameras
 
@@ -592,6 +637,14 @@ def _validate_geometry(manifest: StudioManifest) -> None:
             raise StudioManifestError(
                 "opaque_mp4 mode needs either display_zone.presenter_free=true or an "
                 "occlusion_mask; otherwise the topic monitor may be drawn over the presenter"
+            )
+
+    for template_id, camera in manifest.cameras.items():
+        move = manifest.moves.get(template_id)
+        if camera.pull > 0 and move is not None and move.travel:
+            raise StudioManifestError(
+                f"cameras.{template_id}.pull needs moves.{template_id}.travel false; "
+                "the flight would replace the pull and the title sequence would hand over wrong"
             )
 
 

@@ -120,7 +120,7 @@ def _intro_wall_assets(render_cfg: dict, quiet: bool = False) -> dict[str, Path]
 
 
 def _put_opening_picture_on_intro_wall(
-    render_cfg: dict, scene_ctx, snapshot: Path, font: str, settings: Settings
+    render_cfg: dict, scene_ctx, snapshot: Path, settings: Settings
 ) -> None:
     """Rebuild the title sequence so its studio wall shows the opening shot's picture.
 
@@ -133,8 +133,7 @@ def _put_opening_picture_on_intro_wall(
     from btcedu.core.scene_renderer import opening_wall_picture
 
     media = opening_wall_picture(scene_ctx)
-    notice = str((scene_ctx.ai_disclosure or {}).get("text") or "") if scene_ctx else ""
-    if media is None or not notice or scene_ctx.studio.shadow_layer is None:
+    if media is None or scene_ctx.studio.shadow_layer is None:
         logger.warning("Title sequence keeps its stored wall picture: no opening picture")
         return
     from btcedu.core.intro_wall import build_intro_with_wall
@@ -149,8 +148,6 @@ def _put_opening_picture_on_intro_wall(
             studio=scene_ctx.studio,
             picture=Path(media.path),
             output=snapshot,
-            notice_text=notice,
-            font=font,
             fit_mode=media.fit_mode,
             focus_point=media.focus_point,
             crf=settings.render_crf,
@@ -159,6 +156,28 @@ def _put_opening_picture_on_intro_wall(
         )
     except Exception as exc:  # noqa: BLE001 - a cosmetic rebuild never stops the render
         logger.warning("Title sequence keeps its stored wall picture: %s", exc)
+
+
+def _opening_handover(
+    timeline_parts: list[dict], segment_paths: list[str], render_dir: Path
+) -> dict:
+    """Arguments that dissolve the rebuilt title sequence into the programme's first frame."""
+    if not timeline_parts or timeline_parts[0].get("kind") != "chapter":
+        return {}
+    from btcedu.core.intro_wall import HANDOVER_SECONDS
+    from btcedu.core.render_guard import UnknownRenderInputError
+    from btcedu.services.ffmpeg_service import extract_first_frame
+
+    frame = render_dir / "inputs" / "opening_frame.png"
+    frame.unlink(missing_ok=True)
+    try:
+        extract_first_frame(segment_paths[0], str(frame))
+    except UnknownRenderInputError:
+        raise
+    except RuntimeError as exc:
+        logger.warning("Title sequence cuts into the programme: %s", exc)
+        return {}
+    return {"handover_frame": str(frame), "handover_seconds": HANDOVER_SECONDS}
 
 
 def _output_resolution(render_cfg: dict, settings: Settings) -> str | None:
@@ -755,11 +774,7 @@ def render_video(
         scene_ctx = _load_scene_context(base_dir, settings, episode, image_manifest, tts_manifest)
         if _intro_video_snapshot is not None and not settings.dry_run:
             _put_opening_picture_on_intro_wall(
-                _render_cfg,
-                scene_ctx,
-                _intro_video_snapshot,
-                _eff_font or settings.render_font,
-                settings,
+                _render_cfg, scene_ctx, _intro_video_snapshot, settings
             )
         if _eff_topic_intro_enabled and not _eff_topic_intro_with_presenter:
             from btcedu.core.scene_renderer import is_studio_scene
@@ -1339,7 +1354,13 @@ def render_video(
             if hasattr(episode, "published_at") and episode.published_at:
                 _ep_date = episode.published_at.strftime("%d.%m.%Y")
             if _intro_video_snapshot is not None:
-                _intro_seconds = create_video_intro_segment(
+                # Stored or rebuilt, the sequence ends on the framing the opening starts with.
+                _handover = (
+                    _opening_handover(timeline_parts, segment_abs_paths, render_dir)
+                    if _eff_intro_cut and not settings.dry_run
+                    else {}
+                )
+                _sequence_args = dict(
                     output_path=str(intro_path),
                     video_path=str(_intro_video_snapshot),
                     date_text=(
@@ -1354,7 +1375,19 @@ def render_video(
                     preset=settings.render_preset,
                     timeout_seconds=settings.render_timeout_segment,
                     dry_run=settings.dry_run,
-                ).duration_seconds
+                )
+                from btcedu.core.render_guard import UnknownRenderInputError
+
+                try:
+                    _intro_seconds = create_video_intro_segment(
+                        **_sequence_args, **_handover
+                    ).duration_seconds
+                except RuntimeError as exc:
+                    # The dissolve is cosmetic; the plain cut must still come out.
+                    if not _handover or isinstance(exc, UnknownRenderInputError):
+                        raise
+                    logger.warning("Title sequence cuts into the programme: %s", exc)
+                    _intro_seconds = create_video_intro_segment(**_sequence_args).duration_seconds
             else:
                 _ep_title = _eff_intro_episode_title or getattr(episode, "title", "") or episode_id
                 create_intro_segment(

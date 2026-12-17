@@ -802,11 +802,14 @@ def create_video_intro_segment(
     preset: str = "medium",
     timeout_seconds: int = 120,
     dry_run: bool = False,
+    handover_frame: str = "",
+    handover_seconds: float = 0.0,
 ) -> SegmentResult:
     """A pre-rendered title sequence with the episode date faded in at ``date_at``.
 
     With ``date_until`` the date fades out again there, for a sequence that runs on
-    past the title card.
+    past the title card. With ``handover_frame`` its last ``handover_seconds``
+    dissolve into that picture, the first frame of the programme that follows.
 
     The segment carries a silent track: the title music runs on under the
     opening words, across the segment boundary, so ``mix_intro_music`` lays it
@@ -833,7 +836,20 @@ def create_video_intro_segment(
             f":x=(w-text_w)/2:y={round(910 * scale)}"
             f":alpha='if(lt(t,{date_at}),0,if(lt(t,{fade_end}),(t-{date_at})/0.5,{shown}))'"
         )
-    filters.append("format=yuv420p")
+    handover: list[str] = []
+    if handover_frame and handover_seconds > 0:
+        # Fully opaque on the last frame, so the cut into the programme shows no step.
+        start = max(0.0, (round(duration * fps) - 1) / fps - handover_seconds)
+        handover = ["-loop", "1", "-framerate", str(fps), "-i", handover_frame]
+        graph = (
+            f"[0:v]{','.join(filters)}[main];"
+            f"[2:v]scale={width}:{height},format=rgba,"
+            f"fade=t=in:st={start:.3f}:d={handover_seconds:.3f}:alpha=1[next];"
+            f"[main][next]overlay=0:0:shortest=1,format=yuv420p[v]"
+        )
+    else:
+        filters.append("format=yuv420p")
+        graph = f"[0:v]{','.join(filters)}[v]"
 
     cmd = [
         "ffmpeg",
@@ -844,8 +860,9 @@ def create_video_intro_segment(
         "lavfi",
         "-i",
         "anullsrc=r=44100:cl=stereo",
+        *handover,
         "-filter_complex",
-        f"[0:v]{','.join(filters)}[v]",
+        graph,
         "-map",
         "[v]",
         "-map",
@@ -2136,6 +2153,14 @@ def extract_last_frame(video_path: str, output_path: str, timeout_seconds: int =
     returncode, stderr = _run_ffmpeg(cmd, timeout_seconds)
     if returncode != 0 or not Path(output_path).exists():
         raise RuntimeError(f"Could not extract the last frame of {video_path}: {stderr[-300:]}")
+
+
+def extract_first_frame(video_path: str, output_path: str, timeout_seconds: int = 60) -> None:
+    """Write the first picture of *video_path* as a still image."""
+    cmd = ["ffmpeg", "-y", "-i", video_path, "-update", "1", "-frames:v", "1", output_path]
+    returncode, stderr = _run_ffmpeg(cmd, timeout_seconds)
+    if returncode != 0 or not Path(output_path).exists():
+        raise RuntimeError(f"Could not extract the first frame of {video_path}: {stderr[-300:]}")
 
 
 def detect_pauses(

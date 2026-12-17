@@ -168,7 +168,9 @@ Details worth knowing:
   directly too. It reads the profile's `intro_wall_*` files and the studio plates
   and writes only the render's own `render/inputs/intro_sequence.mp4`, which then
   passes the guard as an intermediate. Its measurement binds those files by
-  SHA-256, and the render hash includes them.
+  SHA-256, and the render hash includes them. The dissolve into the programme
+  reads the first chapter segment's first frame into
+  `render/inputs/opening_frame.png`, another intermediate.
 
 Covered by `tests/test_render_guard.py`.
 

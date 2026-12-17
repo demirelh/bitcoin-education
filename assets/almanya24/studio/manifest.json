@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "studio_version": "1.4.0",
+  "studio_version": "1.5.0",
   "asset_version": "1.0.0",
   "name": "ALMANYA24 Studio (LED wall, Shirley medium shot)",
   "width": 1920,
@@ -34,6 +34,20 @@
     "sha256": "d212ebd0fe13baa20e8eb5fa6392ebf4eef3e8792b44d9e1b89b34203b936f83"
   },
   "cameras": {
+    "studio_opening_wide": {
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "width": 1920,
+        "height": 1080
+      },
+      "pull": 0.25,
+      "pull_seconds": 1.6,
+      "pull_focus": {
+        "x": 1430,
+        "y": 300
+      }
+    },
     "studio_anchor_medium": {
       "crop": {
         "x": 0,

@@ -272,8 +272,22 @@ def _fit_filters(
 
 
 def _camera_corners(camera: Camera, fps: int, duration: float, frame: str) -> list[tuple[str, str]]:
-    """Source corners of *camera* at output frame *frame*, pushing in over *duration*."""
+    """Source corners of *camera* at output frame *frame*: pushing in over *duration*,
+    or opening closer and pulling back to the crop (``Camera.window``)."""
     crop = camera.crop
+    if camera.pull > 0:
+        u = f"min(1,({frame})/{_num(max(camera.pull_seconds * fps, 1.0))})"
+        zoom = f"(1+{_num(camera.pull)}*(1-{u}*{u}*(3-2*{u})))"
+        fx, fy = camera.pull_focus or (crop.x + crop.width / 2, crop.y + crop.height / 2)
+        left, right = (
+            f"{_num(fx)}-{_num(fx - crop.x)}/{zoom}",
+            f"{_num(fx)}+{_num(crop.right - fx)}/{zoom}",
+        )
+        top, bottom = (
+            f"{_num(fy)}-{_num(fy - crop.y)}/{zoom}",
+            f"{_num(fy)}+{_num(crop.bottom - fy)}/{zoom}",
+        )
+        return [(left, top), (right, top), (left, bottom), (right, bottom)]
     last_frame = _num(max(int(duration * fps) - 1, 1))
     size = f"(1/(1+{_num(camera.push)}*min(1,({frame})/{last_frame})))"
     cx, cy = _num(crop.x + crop.width / 2), _num(crop.y + crop.height / 2)
@@ -303,7 +317,7 @@ def _camera_filter(
     """
     crop = camera.crop
     cutting = cut_camera is not None and perspective_available and 0 < cut_seconds < duration
-    if not cutting and (camera.push <= 0 or not perspective_available):
+    if not cutting and ((camera.push <= 0 and camera.pull <= 0) or not perspective_available):
         return (
             f"crop={_num(crop.width)}:{_num(crop.height)}:{_num(crop.x)}:{_num(crop.y)},"
             f"scale={_num(width)}:{_num(height)}:flags=lanczos,setsar=1"

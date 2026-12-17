@@ -51,7 +51,7 @@ start. That is the intended behaviour.
 | `fallback_display_media` | Shown when a scene has no topic medium. Without it the studio is not ready. |
 | `logo_zone` | Where the channel logo sits. |
 | `safe_areas` | `lower_third`, `ticker`, `subtitle`. The display zone may not overlap any of them. |
-| `cameras` | Optional virtual cameras keyed by scene template: a `crop` of the frame, a slow `push`, `display` false for an empty wall, `background_blur` (0–8) to soften the studio behind the presenter. |
+| `cameras` | Optional virtual cameras keyed by scene template: a `crop` of the frame, a slow `push`, `display` false for an empty wall, `background_blur` (0–8) to soften the studio behind the presenter. `pull` (0–0.5) opens the shot that much closer around `pull_focus` and eases back over `pull_seconds`; it cannot be combined with `push`. |
 | `moves` | Optional camera moves keyed by scene template (see below). |
 | `provenance` | Free-form record of where the assets came from and what the rights situation is. |
 
@@ -70,6 +70,12 @@ front of the chapter audio, and the chapter, its captions and the YouTube
 chapter marks start that much later. `travel: false` keeps that lead-in but
 skips the flight: the scene opens on the plain medium shot, because the title
 sequence already ends with its own camera move into the studio.
+
+ALMANYA24's `cameras.studio_opening_wide` opens 25 % closer on the presenter's
+head and shoulders and eases back to the medium shot over 1.6 s. The title
+sequence (the stored one and every rebuild) pushes into that same framing in
+its last seconds and the renderer dissolves it into the opening's first frame,
+so the presenter's pose (her hands are out of frame there) never jumps at the cut.
 
 The compositor renders this scene frame by frame with Pillow (sub-pixel
 camera, eased) and encodes it with the narration as the only audio. An ffmpeg

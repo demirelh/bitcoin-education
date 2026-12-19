@@ -212,6 +212,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for coding standards and workflow.
 
 - Python 3.12+
 - ffmpeg (for audio/video processing)
+- Node.js >=22 on PATH (YouTube JavaScript challenges; downloads explicitly enable Node)
+- `yt-dlp[default]>=2026.12.12` (including the EJS solver, installed by the project dependencies)
 - SQLite with FTS5 support
 
 ## Documentation

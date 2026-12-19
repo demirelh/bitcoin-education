@@ -50,6 +50,8 @@ job lifecycle tests, with every stage dependency mocked and the job awaited.
 
 ## Test File Organization
 
+- `test_download_service.py` — audio/video downloads enable Node for YouTube
+  challenges and still propagate media HTTP 403 failures; subprocesses are mocked.
 - `test_<module>.py` — maps to `btcedu/core/<module>.py` or `btcedu/services/<module>.py`
 - `test_anchor_service.py` — mocked web ordering handles a late Avatar 6
   promotion, leaves absent promotions alone and never submits if dismissal fails.

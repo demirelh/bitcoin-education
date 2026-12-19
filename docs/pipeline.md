@@ -50,6 +50,12 @@ türkische YouTube-Videos umwandeln.
 
 ## Ablauf & KI-Einsatz pro Stage
 
+YouTube-Downloads benötigen `yt-dlp[default]>=2026.12.12` inklusive EJS-Solver
+und Node.js >=22 im PATH. Audio- und Video-Download aktivieren Node explizit
+mit `--js-runtimes node`. Ein HTTP 403 beim Mediendownload kann durch einen
+veralteten Extractor oder fehlende JavaScript-Challenge-Unterstützung entstehen;
+die generische Meldung „Invalid API key“ belegt hier keinen ungültigen API-Schlüssel.
+
 | #  | Stage              | KI?  | Modell                                   | Aufgabe |
 |----|--------------------|------|------------------------------------------|---------|
 | 1  | **download**       | –    | –                                        | yt-dlp lädt Quellvideo + Audio |

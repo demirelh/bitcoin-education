@@ -65,6 +65,8 @@ def download_audio(
 
     cmd = [
         ytdlp,
+        "--js-runtimes",
+        "node",
         "--extract-audio",
         "--audio-format",
         audio_format,
@@ -134,6 +136,8 @@ def download_video(
     format_spec = f"bestvideo[height<={max_height}]+bestaudio/best[height<={max_height}]"
     cmd = [
         ytdlp,
+        "--js-runtimes",
+        "node",
         "--format",
         format_spec,
         "--merge-output-format",

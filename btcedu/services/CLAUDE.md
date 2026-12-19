@@ -92,7 +92,10 @@ Each service uses a Protocol for swappable implementations:
   instead: it is cancelled and the upload continues without the thumbnail
   (warning; `YouTubeUploadResponse.thumbnail_set` is False).
 - `feed_service.py` — RSS/YouTube feed parsing -> `list[EpisodeInfo]`
-- `download_service.py` — yt-dlp audio download
+- `download_service.py` — yt-dlp audio/video download. Requires
+  `yt-dlp[default]>=2026.12.12` (installed EJS solver) and Node.js >=22 on PATH;
+  both commands enable `--js-runtimes node` for YouTube challenges. A media
+  HTTP 403 from an outdated/incomplete extractor does not imply an invalid API key.
 - `transcription_service.py` — provider-neutral OpenAI and local faster-whisper
   transcription, with automatic chunking for large OpenAI inputs. The shared retry
   decorator owns OpenAI retries; SDK retries are disabled to avoid multiplying paid

@@ -195,6 +195,12 @@ switch, withdraw) is manual by design. See
 
 ## Critical Gotchas
 
+- **YouTube downloads need EJS and a JavaScript runtime.** Install
+  `yt-dlp[default]>=2026.12.12` and Node.js >=22 on PATH. Both audio and video
+  downloads explicitly enable Node (`--js-runtimes node`); Deno remains enabled
+  by yt-dlp by default. Missing challenge support or an outdated extractor can
+  produce media HTTP 403, which is not evidence of a bad pipeline API key.
+
 - **HeyGen's Avatar 6 promotion can block the editor late.** A locator handler
   chooses `Aktuelle Modelle beibehalten` when it appears; never accept an engine
   upgrade or force the paid order through the overlay.

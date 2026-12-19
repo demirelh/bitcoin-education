@@ -32,6 +32,11 @@ dependencies = [
     # backport pydub falls through to `pyaudioop` and dies on import, so
     # transcription chunking fails on exactly the Python this runs on.
     "audioop-lts>=0.2; python_version >= '3.13'",
+    # Profile-owned local transcription and verification fallbacks must work
+    # with a normal install, not depend on the optional speechcheck extra.
+    "faster-whisper>=1.0",
+    # av 19 dropped open(metadata_errors=...), which faster-whisper 1.2.1 passes.
+    "av<19",
 ]
 
 [project.optional-dependencies]
@@ -53,14 +58,8 @@ youtube = [
 frames = [
     "opencv-python-headless>=4.8",
 ]
-# Reads back a generated take to catch a stuttered opening. Optional because
-# the check disables itself when the package is absent, but without it the
-# check never runs — install it wherever takes are actually bought.
-speechcheck = [
-    "faster-whisper>=1.0",
-    # av 19 dropped open(metadata_errors=...), which faster-whisper 1.2.1 passes.
-    "av<19",
-]
+# Compatibility extra for existing speech-check and transcription runner installs.
+speechcheck = []
 dev = [
     "pytest>=8.0.0",
     # Pinned to a minor series: the formatter is allowed to change its output

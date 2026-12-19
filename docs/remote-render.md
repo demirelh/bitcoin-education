@@ -216,8 +216,11 @@ Measured on the 2026-09-30 bulletin (16 MB audio):
 | `GITHUB_TRANSCRIBE_POLL_INTERVAL` | `15` | Seconds between status polls |
 | `GITHUB_TRANSCRIBE_RUN_LOOKUP_TIMEOUT` | `420` | Seconds the dispatched run may take to appear in the API before the offload gives up |
 
-The runner installs the `speechcheck` extra; `av` is held below 19 because
-faster-whisper 1.2.1 passes an argument PyAV 19 removed.
+`faster-whisper` is a base runtime dependency on both the Pi and the runner;
+`av` is held below 19 because faster-whisper 1.2.1 passes an argument PyAV 19
+removed. The runner's `speechcheck` extra remains supported for compatibility.
+Local verification must run in the Python environment where the package was
+installed; another virtualenv's dependencies are not visible to that command.
 
 ## Remote stutter checks
 

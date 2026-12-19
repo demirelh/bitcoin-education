@@ -97,9 +97,11 @@ Each service uses a Protocol for swappable implementations:
   both commands enable `--js-runtimes node` for YouTube challenges. A media
   HTTP 403 from an outdated/incomplete extractor does not imply an invalid API key.
 - `transcription_service.py` — provider-neutral OpenAI and local faster-whisper
-  transcription, with automatic chunking for large OpenAI inputs. The shared retry
-  decorator owns OpenAI retries; SDK retries are disabled to avoid multiplying paid
-  or quota-rejected requests. Profiles may configure a local fallback that is used
+  transcription, with automatic chunking for large OpenAI inputs.
+  Local transcription requires the base dependencies `faster-whisper` and `av<19`
+  in the Python environment running `btcedu`; `speechcheck` is a compatibility extra.
+  The shared retry decorator owns OpenAI retries; SDK retries are disabled to avoid
+  multiplying paid or quota-rejected requests. Profiles may configure a local fallback that is used
   only when the primary reports permanent quota exhaustion.
   `SecondaryTranscriptionSpec.fallback` resolves the separate profile-owned
   `transcription.secondary.fallback` provider/model; it never inherits the primary

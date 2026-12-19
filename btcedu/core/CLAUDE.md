@@ -147,6 +147,8 @@ Each v2 stage module follows the same pattern:
 - **Verification quota fallback**: `transcription.secondary.fallback` is separate
   from the primary fallback list. `tagesschau_tr` uses local `faster_whisper/small`
   for bounded suspicious clips only after permanent OpenAI quota exhaustion.
+  `faster-whisper` and `av<19` are base dependencies; they must be installed in
+  the Python environment running the pipeline, not merely another virtualenv.
   The switch stays active for the remaining clips; completed regions keep their
   cost and provider/model. Never use the primary transcript's actual provider/model
   as the fallback (local/GitHub faster-whisper are equivalent); fail closed instead.

@@ -331,6 +331,10 @@ existing failure behavior.
 Selective verification has its own profile-owned `transcription.secondary.fallback`:
 on permanent OpenAI quota exhaustion, `tagesschau_tr` uses local
 `faster_whisper/small` for the selected clips, without retrying the spent account.
+`faster-whisper` and its compatible `av<19` are base runtime dependencies,
+not optional speech-check requirements. Install the package with the same Python
+that runs `btcedu`; an installation in a different virtualenv does not satisfy
+the local verification fallback. `speechcheck` remains a compatibility extra.
 It must not reuse the provider/model that produced the primary transcript
 (local and GitHub faster-whisper count as the same provider). A matching primary,
 a failed fallback, authentication errors and ordinary rate limits remain failures.

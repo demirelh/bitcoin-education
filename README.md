@@ -35,6 +35,10 @@ If OpenAI verification credits are exhausted, its profile-owned
 `faster_whisper/small`. This quota-only switch never reuses the primary
 transcript's provider/model; other errors and fallback failures still stop the
 stage. Per-region artifacts preserve the actual verifier and billed cost.
+Local transcription dependencies (`faster-whisper`, `av<19`) are included in a
+normal installation. Install with the Python environment that runs `btcedu`;
+having them in another virtualenv is insufficient. The `speechcheck` extra is
+retained for compatibility.
 Verification applies context padding to media-bounded timestamps, so ASR tail
 segments even more than a context window past EOF use the final real audio
 window without dropping their flagged IDs or text.

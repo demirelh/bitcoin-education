@@ -398,12 +398,20 @@ stage_config:
     # 3D title sequence (cube montage cut to the music's bar grid, then the logo)
     # replaces the drawn card; without the file the card above is used. The music
     # runs on ducked under the opening words. Credits go into the description.
-    # ... followed by a Steadicam shot (a second camera) that follows the presenter
-    # from behind into the studio; the programme cuts to the main camera during her
-    # turn, so the two generated presenters are never compared face to face. The
-    # date fades out first. Source: Seedance 2.5 Flash via HeyGen, reference mode;
-    # prompt and provenance in intro_sequence_follow.provenance.md next to the file.
-    intro_video: "data/assets/tagesschau_tr/intro3d/intro_sequence_follow.mp4"
+    # ... followed by a desk detail, a cut, and a second camera on the studio's left
+    # that follows the presenter in from the right in front of the desk; once she
+    # stands the programme cuts to the main camera (HeyGen). Known limitation: at the
+    # cut she looks at camera 2 at three quarters, so both generated faces are seen.
+    # The date fades out first. Source: Seedance 2.5 via HeyGen, reference mode, green
+    # wall; prompt and provenance in intro_sequence_k2.provenance.md next to the file.
+    # The stored sequence shows the studio's neutral wall picture.
+    intro_video: "data/assets/tagesschau_tr/intro3d/intro_sequence_k2.mp4"
+    # Each render rebuilds it with the day's opening picture on the green wall
+    # (measured once by scripts/build_intro_wall.py --side).
+    intro_wall_base: "data/assets/tagesschau_tr/intro3d/intro_sequence.mp4"
+    intro_wall_shot: "data/assets/tagesschau_tr/intro3d/studio_wall_k2/studio_shot.mp4"
+    intro_wall_mask: "data/assets/tagesschau_tr/intro3d/studio_wall_k2/studio_shot_wall.mkv"
+    intro_wall_meta: "data/assets/tagesschau_tr/intro3d/studio_wall_k2/studio_shot_wall.json"
     intro_music: "data/assets/tagesschau_tr/intro3d/music/v2_A_orchestral.mp3"
     intro_date_text: "GÜNÜN HABERLERİ · {date}"
     intro_date_at: 14.16

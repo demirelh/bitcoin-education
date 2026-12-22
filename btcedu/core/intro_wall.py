@@ -36,6 +36,8 @@ SURROUND_LEVEL = 0.55
 #: Softens the wide plate's seams to the opening layer's look (measured on both).
 SEAM_BLUR = 3
 SEAM_GAIN = 1.9
+#: The wall canvas reaches this far beyond the plate: a second camera sees past its edges.
+CANVAS_MARGIN = 800
 #: The push into the opening's closer framing, then the hold the dissolve runs over.
 PUSH_IN_SECONDS = 1.2
 HANDOVER_SECONDS = 0.6
@@ -157,30 +159,38 @@ def _mirrored(image: Image.Image, margin: int) -> tuple[Image.Image, Image.Image
 def _wall_canvas(
     data: dict, studio, plate: Path, picture: Path, fit_mode: str, focus_point
 ) -> Image.Image:
-    """The whole wall in plate coordinates, showing the picture as the opening does."""
+    """The whole wall in plate coordinates shifted by ``CANVAS_MARGIN``, showing the
+    picture as the opening does; beyond the plate's wall the blurred picture goes on."""
     zone = studio.display_zone.rect
     scaled, crop_x, crop_y = _framed_picture(picture, zone, fit_mode, focus_point)
-    canvas = Image.new("RGB", tuple(data["plate_size"]), (8, 14, 24))
-    wall_x, wall_y, wall_w, wall_h = data["plate_wall"]
-    surround = ImageOps.fit(scaled, (wall_w, wall_h), Image.Resampling.BILINEAR)
+    plate_w, plate_h = data["plate_size"]
+    size = (plate_w + 2 * CANVAS_MARGIN, plate_h + 2 * CANVAS_MARGIN)
+    surround = ImageOps.fit(scaled, size, Image.Resampling.BILINEAR)
     surround = surround.filter(ImageFilter.GaussianBlur(SURROUND_BLUR))
-    canvas.paste(
-        surround.point([round(v * SURROUND_LEVEL) for v in range(256)] * 3), (wall_x, wall_y)
-    )
+    canvas = surround.point([round(v * SURROUND_LEVEL) for v in range(256)] * 3)
     origin_x, origin_y = data["opening_origin"]
     extended, mask = _mirrored(scaled, MIRROR_PIXELS)
     canvas.paste(
         extended,
         (
-            origin_x + zone.x - crop_x - MIRROR_PIXELS,
-            origin_y + zone.y - crop_y - MIRROR_PIXELS,
+            CANVAS_MARGIN + origin_x + zone.x - crop_x - MIRROR_PIXELS,
+            CANVAS_MARGIN + origin_y + zone.y - crop_y - MIRROR_PIXELS,
         ),
         mask,
     )
     # The take's own seams key out with the green; the plate's lie over the picture instead.
     canvas = canvas.convert("RGBA")
-    canvas.alpha_composite(_seam_layer(studio, plate, origin_x, origin_y))
+    canvas.alpha_composite(
+        _seam_layer(studio, plate, origin_x, origin_y), (CANVAS_MARGIN, CANVAS_MARGIN)
+    )
     return canvas.convert("RGB")
+
+
+def _on_canvas(coefficients: list[float]) -> tuple[float, ...]:
+    """Frame-to-plate coefficients moved onto the canvas, which starts ``CANVAS_MARGIN`` early."""
+    a, b, c, d, e, f, g, h = coefficients
+    m = CANVAS_MARGIN
+    return (a + m * g, b + m * h, c + m, d + m * g, e + m * h, f + m, g, h)
 
 
 def _seam_layer(studio, plate: Path, origin_x: int, origin_y: int) -> Image.Image:
@@ -197,7 +207,8 @@ def _seam_layer(studio, plate: Path, origin_x: int, origin_y: int) -> Image.Imag
     lines = Image.composite(Image.new("L", alpha.size, 7), alpha, solid)
     soft = lines.point(lambda v: max(0, v - 7)).filter(ImageFilter.GaussianBlur(SEAM_BLUR))
     soft = soft.point(lambda v: min(255, round(v * SEAM_GAIN) + 7))
-    layer.putalpha(Image.composite(alpha, soft, solid))
+    # Only the wall: the plate's desk and floor must never show where the take keys green.
+    layer.putalpha(Image.composite(Image.new("L", alpha.size, 0), soft, solid))
     with Image.open(studio.asset_path(studio.shadow_layer)) as source:
         opening = source.convert("RGBA")
     wall_only = opening.getchannel("A").point(lambda v: 255 if v < 200 else 0)
@@ -328,7 +339,10 @@ def build_intro_with_wall(
                     break
                 wall_key = Image.frombuffer("L", size, key, "raw", "L", 0, 1)
                 shown = canvas.transform(
-                    size, Image.Transform.PERSPECTIVE, coefficients, Image.Resampling.BILINEAR
+                    size,
+                    Image.Transform.PERSPECTIVE,
+                    _on_canvas(coefficients),
+                    Image.Resampling.BILINEAR,
                 )
                 # The shot already carries everything but the wall, weighted by 1 - key.
                 frame = ImageChops.add(

@@ -170,6 +170,7 @@ class HeyGenWebService(HeyGenService):
             logger.warning("HeyGen web: %s failed, capture in %s.*", step, stem)
 
     def _order_in_studio(self, audio: Path, title: str) -> str:
+        from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
         from playwright.sync_api import sync_playwright
 
         timeout = self.step_timeout_ms
@@ -194,10 +195,25 @@ class HeyGenWebService(HeyGenService):
                     draft_id = _DRAFT_ID.search(page.url).group(1)
 
                     step = "check template"
-                    page.get_by_text("Avatar & Stimme").first.wait_for()
                     engine = _ENGINE_LABELS.get(self.engine, "")
+                    avatar_panel = page.get_by_text("Avatar & Stimme").first
                     shown = page.locator("button:visible").filter(has_text=_ENGINE_LABEL).last
-                    shown.wait_for()
+                    for attempt in range(2):
+                        try:
+                            avatar_panel.wait_for()
+                            shown.wait_for()
+                            break
+                        except PlaywrightTimeoutError:
+                            if attempt or (
+                                page.locator("body").inner_text().strip()
+                                and not avatar_panel.is_visible()
+                            ):
+                                raise
+                            logger.warning(
+                                "HeyGen web: cloned editor controls not ready; "
+                                "reloading the same draft"
+                            )
+                            page.reload(wait_until="domcontentloaded")
                     if not engine or shown.inner_text().strip() != engine:
                         raise RuntimeError(f"template is not set to {engine or self.engine}")
 

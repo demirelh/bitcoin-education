@@ -30,6 +30,11 @@ Each service uses a Protocol for swappable implementations:
   Web ordering dismisses the optional Avatar 6 promotion through a locator
   handler, including when it appears after audio upload. It keeps current
   models, never accepts the upgrade, and still fails before ordering if blocked.
+  If the cloned editor's readiness check times out with an empty body or a
+  visible avatar panel, reload that same draft once, then repeat the readiness
+  and configured-engine checks. Persistent timeouts, unexpected nonempty pages
+  and engine mismatches still fail before ordering. Recovery never repeats
+  cloning or paid submission.
   HeyGen can request alpha-capable WebM, but active profiles remain on opaque
   MP4 until the renderer gains alpha-aware studio compositing.
 - `image_provider_factory.py` plus `flux_service.py` / `ideogram_service.py` —

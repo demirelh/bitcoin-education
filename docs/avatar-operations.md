@@ -66,6 +66,25 @@ erzwungenem Klick. Schlägt das Schließen fehl, wird kein Auftrag abgesendet.
 Die Meldung allein belegt keinen Netzwerkausfall; bestehende bezahlte Jobs
 werden beim Fortsetzen weiterhin über das Ledger wiederverwendet.
 
+Ein `check template failed before ordering (TimeoutError)` kann auch einen
+leeren geklonten AI-Studio-Editor bedeuten. Bei `tagesschau_2026-12-16_2000`
+enthielt `data/heygen/debug/20261216-211615-check-template.txt` nur die Draft-URL,
+der Screenshot war komplett leer. Der Engine-Selektor funktionierte beim
+Nachstellen; die Editorinitialisierung dauerte dabei rund 93 Sekunden.
+`heygen_web_service.py` lädt deshalb bei einem Timeout mit leerem Seitentext
+genau diesen Draft einmal neu und wiederholt die Bereitschaftsprüfung.
+Bei `tagesschau_2026-12-24_2000` zeigte die Aufnahme
+`data/heygen/debug/20261224-213644-check-template.txt` dagegen bereits
+`Avatar & Stimme (Szene 1)`, `Martina Office Side 2` und `Avatar III`;
+der Engine-Button war beim Timeout noch nicht bereit. Beim Nachstellen war
+derselbe Draft nach erneutem Laden korrekt auf `Lippensynchronisation` gesetzt.
+Die einmalige Wiederherstellung gilt deshalb auch bei sichtbarem Avatar-Panel,
+nicht nur bei leerem Seitentext. Ein anhaltender Bereitschaftsfehler, eine
+unerwartete nichtleere Seite ohne Avatar-Panel oder eine abweichende Engine
+brechen weiterhin vor der Bestellung ab. Es wird weder
+erneut geklont noch ein kostenpflichtiger Auftrag wiederholt. Bereits bezahlte
+Clips bleiben im Ledger und werden beim Fortsetzen wiederverwendet.
+
 `btcedu/core/avatar_retry.py`. Zwei Fragen werden strikt getrennt:
 
 * **retryable** — darf genau dieser Aufruf jetzt wiederholt werden?

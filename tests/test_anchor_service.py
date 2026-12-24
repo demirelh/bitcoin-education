@@ -426,6 +426,7 @@ def web_order(tmp_path):
         return locators[selector]
 
     page.locator.side_effect = locator
+    page.get_by_text.side_effect = lambda text: locator(("text", text))
     page.locator("button:visible").inner_text.return_value = "Lippensynchronisation"
     page.locator("[role=dialog]:visible").inner_text.return_value = (
         "WebM (transparenter Hintergrund)"
@@ -435,7 +436,7 @@ def web_order(tmp_path):
     with (
         patch.object(service, "_launch", return_value=context),
         patch.object(service, "_save_debug"),
-        patch.dict("sys.modules", {"playwright.sync_api": MagicMock()}),
+        patch.dict("sys.modules", {"playwright.sync_api": MagicMock(TimeoutError=TimeoutError)}),
     ):
         yield service, page, template
     context.close.assert_called_once_with()
@@ -487,4 +488,79 @@ def test_web_order_does_not_submit_if_promotion_cannot_close(web_order):
     with pytest.raises(AnchorAPIError, match="fill order failed before ordering"):
         service._order_in_studio(Path("batch_00.mp3"), "bulletin")
 
+    page.locator('button:has-text("Absenden")').click.assert_not_called()
+
+
+@pytest.mark.parametrize("timeout_at", ["header", "engine"])
+def test_web_order_reloads_blank_cloned_editor_once(web_order, timeout_at):
+    service, page, draft_id = web_order
+    ready = (
+        page.get_by_text("Avatar & Stimme").first
+        if timeout_at == "header"
+        else page.locator("button:visible")
+    )
+    ready.wait_for.side_effect = [TimeoutError("blank editor"), None]
+    page.locator("body").inner_text.return_value = "\n"
+
+    assert service._order_in_studio(Path("batch_00.mp3"), "bulletin") == draft_id
+
+    page.reload.assert_called_once_with(wait_until="domcontentloaded")
+    page.get_by_text("Neue Überarbeitung in AI Studio").first.click.assert_called_once()
+    page.locator('button:has-text("Absenden")').click.assert_called_once_with()
+
+
+@pytest.mark.parametrize("body", ["", "Avatar & Stimme\nModus\nPro"])
+def test_web_order_refuses_persistent_or_nonblank_editor_timeout(web_order, body):
+    service, page, _ = web_order
+    page.get_by_text("Avatar & Stimme").first.wait_for.side_effect = TimeoutError("not ready")
+    page.get_by_text("Avatar & Stimme").first.is_visible.return_value = False
+    page.locator("body").inner_text.return_value = body
+
+    with pytest.raises(AnchorAPIError, match="check template failed before ordering"):
+        service._order_in_studio(Path("batch_00.mp3"), "bulletin")
+
+    assert page.reload.call_count == (0 if body else 1)
+    page.locator('button:has-text("Absenden")').click.assert_not_called()
+
+
+def test_web_order_reloads_partially_loaded_side_editor(web_order):
+    service, page, draft_id = web_order
+    capture = "Avatar & Stimme (Szene 1)\nMartina Office Side 2\nBewegungs-Engine\nAvatar III"
+    page.locator("body").inner_text.return_value = capture
+    page.get_by_text("Avatar & Stimme").first.is_visible.return_value = True
+    page.locator("button:visible").wait_for.side_effect = [TimeoutError("not ready"), None]
+
+    assert service._order_in_studio(Path("batch_side_00.mp3"), "bulletin") == draft_id
+
+    page.reload.assert_called_once_with(wait_until="domcontentloaded")
+    page.get_by_text("Neue Überarbeitung in AI Studio").first.click.assert_called_once()
+    page.locator('button:has-text("Absenden")').click.assert_called_once_with()
+
+
+def test_web_order_refuses_persistent_partially_loaded_editor(web_order):
+    service, page, _ = web_order
+    page.locator("body").inner_text.return_value = "Avatar & Stimme (Szene 1)\nAvatar III"
+    page.get_by_text("Avatar & Stimme").first.is_visible.return_value = True
+    page.locator("button:visible").wait_for.side_effect = TimeoutError("not ready")
+
+    with pytest.raises(AnchorAPIError, match="check template failed before ordering"):
+        service._order_in_studio(Path("batch_side_00.mp3"), "bulletin")
+
+    page.reload.assert_called_once_with(wait_until="domcontentloaded")
+    page.locator('button:has-text("Absenden")').click.assert_not_called()
+
+
+def test_web_order_refuses_wrong_engine_after_blank_editor_reload(web_order):
+    service, page, _ = web_order
+    page.get_by_text("Avatar & Stimme").first.wait_for.side_effect = [
+        TimeoutError("blank editor"),
+        None,
+    ]
+    page.locator("body").inner_text.return_value = ""
+    page.locator("button:visible").inner_text.return_value = "Standard"
+
+    with pytest.raises(AnchorAPIError, match="check template failed before ordering"):
+        service._order_in_studio(Path("batch_00.mp3"), "bulletin")
+
+    page.reload.assert_called_once_with(wait_until="domcontentloaded")
     page.locator('button:has-text("Absenden")').click.assert_not_called()

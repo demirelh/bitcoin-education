@@ -138,6 +138,12 @@ Each v2 stage module follows the same pattern:
   The Avatar 6 promotion can cover `Erstellen`; web ordering dismisses it with
   `Aktuelle Modelle beibehalten` without changing the engine. A browser action
   timeout here is not evidence that the Pi lost its network connection.
+- **HeyGen web template timeout**: inspect `data/heygen/debug/*-check-template.txt`.
+  The cloned editor may be blank or show its avatar panel before the engine
+  control is ready (2026-12-24 side-camera capture). Web ordering reloads that
+  same draft once in either case, then checks its configured engine again.
+  Persistent readiness failures and unexpected nonempty pages fail closed;
+  this recovery never clones another draft or submits a paid order twice.
 - **Local transcription**: `faster_whisper` is a supported provider and needs no
   API key. Profiles still route transcription; `tagesschau_tr` uses OpenAI as
   primary and as the independent suspicious-segment verifier. When the primary

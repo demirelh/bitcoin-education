@@ -205,6 +205,12 @@ switch, withdraw) is manual by design. See
   chooses `Aktuelle Modelle beibehalten` when it appears; never accept an engine
   upgrade or force the paid order through the overlay.
 
+- **HeyGen can leave a cloned AI Studio editor partially loaded.** If the
+  pre-order template check times out with an empty body or a visible avatar
+  panel, reload that same draft once. Persistent readiness failures, unexpected
+  nonempty pages and engine mismatches still fail before ordering; never clone
+  or submit again as timeout recovery.
+
 - **MediaAsset uses own Base**: `declarative_base()` in `media_asset.py`, NOT `btcedu.db.Base`. Tests must `create_all()` both metadata sets separately.
 - **pydub + Python 3.13**: `audioop` removed. Tests mock via `sys.modules`. Production needs `pyaudioop`.
 - **Chapter.visual is singular** (`Visual`), not a list. Narration has `.text`, `.word_count`, `.estimated_duration_seconds`.
